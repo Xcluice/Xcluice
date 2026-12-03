@@ -164,7 +164,14 @@ private fun StoryPage(uid: String, list: List<Story>, idx: Int, s: Story) {
     var vv by remember { mutableStateOf<VideoView?>(null) }
     val isVideo = s.kind == "video"
     LaunchedEffect(s.id) { App.markSeen(s.id) }
-    LaunchedEffect(paused, vv) { if (isVideo) { runCatching { if (paused) vv?.pause() else if (ready) vv?.start() } } }
+    LaunchedEffect(paused, vv) {
+        if (isVideo) {
+            runCatching {
+                if (paused) vv?.pause() else if (ready) vv?.start()
+                Unit
+            }
+        }
+    }
     LaunchedEffect(s.id, ready) {
         if (!ready) return@LaunchedEffect
         var acc = 0L

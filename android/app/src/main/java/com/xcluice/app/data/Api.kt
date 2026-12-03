@@ -57,8 +57,9 @@ object Api {
                 try { http.newCall(r).execute().use { it.code to (it.body?.string() ?: "") } }
                 catch (e: Exception) { -1 to "" }
             }
-            if (res.first in 200..299) runCatching { applySession(JSONObject(res.second)) }
+            if (res.first in 200..299) { runCatching { applySession(JSONObject(res.second)) } }
             else if (res.first == 400 || res.first == 401) { token = null; refreshToken = null; onSession?.invoke() }
+            Unit
         }
     }
 
