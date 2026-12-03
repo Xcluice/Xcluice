@@ -8,6 +8,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -247,14 +248,20 @@ object Posting {
                 }
             }
             val total = ((fileP?.file?.length() ?: 0L) + (thumbP?.file?.length() ?: 0L)).coerceAtLeast(1L)
-            var fSent = 0L; var tSent = 0L
-            fun report() { App.upLabel = "Uploading\u2026"; App.upProgress(0.25f + 0.7f * ((fSent + tSent).toFloat() / total)) }
-            report()
+            val fSent = AtomicLong(0L); val tSent = AtomicLong(0L); val lastUi = AtomicLong(0L)
+            fun report(force: Boolean = false) {
+                val now = System.currentTimeMillis()
+                if (!force && now - lastUi.get() < 60L) return
+                lastUi.set(now)
+                val frac = 0.25f + 0.7f * ((fSent.get() + tSent.get()).toFloat() / total)
+                App.scope.launch(Dispatchers.Main.immediate) { App.upLabel = "Uploading\u2026"; App.upProgress(frac) }
+            }
+            report(true)
             val stamp = System.currentTimeMillis()
             val safe = { n: String -> n.replace(Regex("[^a-zA-Z0-9.]"), "") }
             val (fu, tu) = coroutineScope {
-                val fj = async { fileP?.let { Api.uploadFile("${stamp}_${safe(it.name)}", it.mime, it.file) { n -> fSent = n; report() } } }
-                val tj = async { thumbP?.let { Api.uploadFile("thumb_${stamp}_${safe(it.name)}", it.mime, it.file) { n -> tSent = n; report() } } }
+                val fj = async { fileP?.let { Api.uploadFile("${stamp}_${safe(it.name)}", it.mime, it.file) { n -> fSent.set(n); report() } } }
+                val tj = async { thumbP?.let { Api.uploadFile("thumb_${stamp}_${safe(it.name)}", it.mime, it.file) { n -> tSent.set(n); report() } } }
                 fj.await() to tj.await()
             }
             if (fileP != null && fu == null) { App.upFail("Upload failed. Check your connection"); return false }

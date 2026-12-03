@@ -107,7 +107,7 @@ private fun ProfileBody(who: Who, own: Boolean, onClose: (() -> Unit)?) {
     val id = pr.id.ifBlank { who.uid ?: "" }
     val email = pr.email.ifBlank { who.email }
     var posts by remember(email) { mutableStateOf<List<Post>?>(null) }
-    LaunchedEffect(email, App.posts) { posts = Api.postsByAuthor(email) ?: posts ?: emptyList() }
+    LaunchedEffect(email, App.posts) { posts = (Api.postsByAuthor(email) ?: posts ?: emptyList()).distinctBy { it.id } }
     LaunchedEffect(id) { if (id.isNotBlank()) App.loadCounts(id) }
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) App.changeAvatarFromUri(uri)

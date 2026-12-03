@@ -51,15 +51,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -169,7 +164,7 @@ private fun StoryPage(uid: String, list: List<Story>, idx: Int, s: Story) {
     var vv by remember { mutableStateOf<VideoView?>(null) }
     val isVideo = s.kind == "video"
     LaunchedEffect(s.id) { App.markSeen(s.id) }
-    LaunchedEffect(paused, vv) { if (isVideo) { if (paused) vv?.pause() else if (ready) vv?.start() } }
+    LaunchedEffect(paused, vv) { if (isVideo) { runCatching { if (paused) vv?.pause() else if (ready) vv?.start() } } }
     LaunchedEffect(s.id, ready) {
         if (!ready) return@LaunchedEffect
         var acc = 0L
@@ -179,7 +174,9 @@ private fun StoryPage(uid: String, list: List<Story>, idx: Int, s: Story) {
             if (!paused) acc += (now - lastT) / 1_000_000
             lastT = now
             val v = vv
-            val frac = if (isVideo && v != null && v.duration > 0) v.currentPosition.toFloat() / v.duration else acc / 5000f
+            val dur = if (isVideo && v != null) runCatching { v.duration }.getOrDefault(0) else 0
+            val pos = if (dur > 0 && v != null) runCatching { v.currentPosition }.getOrDefault(0) else 0
+            val frac = if (dur > 0) pos.toFloat() / dur else acc / 5000f
             progress = frac.coerceIn(0f, 1f)
             if (frac >= 1f) { next(list.size); break }
         }
@@ -202,15 +199,15 @@ private fun StoryPage(uid: String, list: List<Story>, idx: Int, s: Story) {
             AndroidView(
                 factory = { c ->
                     VideoView(c).apply {
-                        setVideoURI(Uri.parse(s.mediaUrl))
-                        setOnPreparedListener { it.isLooping = false; ready = true; start() }
+                        runCatching { setVideoURI(Uri.parse(s.mediaUrl)) }
+                        setOnPreparedListener { runCatching { it.isLooping = false; ready = true; start() } }
                         setOnCompletionListener { next(list.size) }
                         setOnErrorListener { _, _, _ -> App.toast("Couldn't play this story"); next(list.size); true }
                         vv = this
                     }
                 },
                 modifier = Modifier.fillMaxSize().align(Alignment.Center),
-                onRelease = { it.stopPlayback() }
+                onRelease = { runCatching { it.stopPlayback() } }
             )
         } else {
             AsyncImage(s.mediaUrl, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(), onSuccess = { ready = true }, onError = { App.toast("Couldn't load this story"); next(list.size) })
@@ -276,8 +273,8 @@ fun StoryComposer() {
             Spacer(Modifier.height(14.dp))
             Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Panel), contentAlignment = Alignment.Center) {
                 if (isVideo) AndroidView(
-                    factory = { c -> VideoView(c).apply { setVideoURI(uri); setOnPreparedListener { it.isLooping = true; start() } } },
-                    modifier = Modifier.fillMaxSize(), onRelease = { it.stopPlayback() }
+                    factory = { c -> VideoView(c).apply { runCatching { setVideoURI(uri) }; setOnPreparedListener { runCatching { it.isLooping = true; start() } } } },
+                    modifier = Modifier.fillMaxSize(), onRelease = { runCatching { it.stopPlayback() } }
                 ) else AsyncImage(uri, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
             }
             Spacer(Modifier.height(12.dp))

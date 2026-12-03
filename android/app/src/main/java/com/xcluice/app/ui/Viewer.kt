@@ -67,6 +67,7 @@ import com.xcluice.app.state.App
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
 fun PostViewer() {
@@ -176,17 +177,26 @@ private fun HtmlFrame(url: String, modifier: Modifier) {
 private fun PdfView(url: String, modifier: Modifier) {
     val ctx = LocalContext.current
     var renderer by remember(url) { mutableStateOf<PdfRenderer?>(null) }
+    val closed = remember(url) { AtomicBoolean(false) }
     var failed by remember(url) { mutableStateOf(false) }
     LaunchedEffect(url) {
         withContext(Dispatchers.IO) {
             try {
                 val f = File(ctx.cacheDir, "pdf_${url.hashCode()}.pdf")
                 if (!f.exists() || f.length() == 0L) { if (!Api.download(url, f)) { f.delete(); failed = true; return@withContext } }
-                renderer = PdfRenderer(ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY))
+                val pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
+                val r = try { PdfRenderer(pfd) } catch (e: Exception) { runCatching { pfd.close() }; throw e }
+                if (closed.get()) runCatching { r.close() } else renderer = r
             } catch (e: Exception) { failed = true }
         }
     }
-    DisposableEffect(url) { onDispose { runCatching { renderer?.close() } } }
+    DisposableEffect(url) {
+        onDispose {
+            closed.set(true)
+            val r = renderer
+            if (r != null) synchronized(r) { runCatching { r.close() } }
+        }
+    }
     val r = renderer
     Box(modifier) {
         when {
@@ -198,8 +208,9 @@ private fun PdfView(url: String, modifier: Modifier) {
             r == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Spinner(30.dp) }
             else -> {
                 val wPx = with(LocalDensity.current) { (LocalConfiguration.current.screenWidthDp.dp - 20.dp).roundToPx() }.coerceAtMost(1400)
+                val count = remember(r) { synchronized(r) { if (closed.get()) 0 else runCatching { r.pageCount }.getOrDefault(0) } }
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items((0 until r.pageCount).toList(), key = { it }) { i -> PdfPage(r, i, wPx) }
+                    items((0 until count).toList(), key = { it }) { i -> PdfPage(r, closed, i, wPx) }
                 }
             }
         }
@@ -207,20 +218,24 @@ private fun PdfView(url: String, modifier: Modifier) {
 }
 
 @Composable
-private fun PdfPage(r: PdfRenderer, i: Int, wPx: Int) {
+private fun PdfPage(r: PdfRenderer, closed: AtomicBoolean, i: Int, wPx: Int) {
     val bmp by produceState<Bitmap?>(null, i) {
         value = withContext(Dispatchers.IO) {
             try {
                 synchronized(r) {
+                    if (closed.get()) return@synchronized null
                     val page = r.openPage(i)
-                    val h = (wPx.toFloat() * page.height / page.width).toInt().coerceAtLeast(1)
-                    val b = Bitmap.createBitmap(wPx, h, Bitmap.Config.ARGB_8888)
-                    b.eraseColor(android.graphics.Color.WHITE)
-                    page.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    page.close()
-                    b
+                    try {
+                        val h = (wPx.toFloat() * page.height / page.width).toInt().coerceAtLeast(1)
+                        val b = Bitmap.createBitmap(wPx, h, Bitmap.Config.ARGB_8888)
+                        b.eraseColor(android.graphics.Color.WHITE)
+                        page.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        b
+                    } finally {
+                        page.close()
+                    }
                 }
-            } catch (e: Exception) { null }
+            } catch (e: Throwable) { null }
         }
     }
     val b = bmp
@@ -240,12 +255,13 @@ private fun VideoPlayer(url: String, modifier: Modifier) {
                 val mc = android.widget.MediaController(c)
                 mc.setAnchorView(vv)
                 vv.setMediaController(mc)
-                vv.setVideoURI(android.net.Uri.parse(url))
-                vv.setOnPreparedListener { it.setVolume(1f, 1f); vv.start() }
+                runCatching { vv.setVideoURI(android.net.Uri.parse(url)) }
+                vv.setOnPreparedListener { runCatching { it.setVolume(1f, 1f); vv.start() } }
+                vv.setOnErrorListener { _, _, _ -> App.toast("Couldn't play this video"); true }
                 vv.layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
                 vv
             },
-            modifier = Modifier.fillMaxSize(), onRelease = { it.stopPlayback() }
+            modifier = Modifier.fillMaxSize(), onRelease = { runCatching { it.stopPlayback() } }
         )
     }
 }

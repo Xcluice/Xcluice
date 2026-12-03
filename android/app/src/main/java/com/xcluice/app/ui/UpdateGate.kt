@@ -1,12 +1,14 @@
 package com.xcluice.app.ui
 
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -31,17 +33,29 @@ fun UpdateGate() {
     val pulse by t.animateFloat(0.9f, 1.08f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "p")
     val fade by animateFloatAsState(1f, tween(450), label = "f")
     Column(
-        Modifier.fillMaxSize().background(Color.Black).blockTouches().alpha(fade).statusBarsPadding().navigationBarsPadding().padding(horizontal = 32.dp),
+        Modifier.fillMaxSize().background(Color.Black).blockTouches().alpha(fade).statusBarsPadding().navigationBarsPadding()
+            .verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
     ) {
         Box(Modifier.size(96.dp).graphicsLayer { scaleX = pulse; scaleY = pulse }.clip(CircleShape).background(Glass), contentAlignment = Alignment.Center) {
             Glyph(G.CHAT, 40.dp, Color.White)
         }
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(26.dp))
         T("Update required", 24.sp, FontWeight.Bold, Color.White, align = TextAlign.Center)
         Spacer(Modifier.height(10.dp))
         T(App.updateMsg.ifBlank { "A new version of Xcluice is required to continue." }, 15.sp, color = Muted, align = TextAlign.Center, lineHeight = 22.sp)
-        Spacer(Modifier.height(32.dp))
+        if (App.updateNotes.isNotBlank()) {
+            Spacer(Modifier.height(20.dp))
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Glass2).border(1.dp, Hair, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                T("WHAT'S NEW", 11.sp, FontWeight.Bold, Muted, spacing = 1.sp)
+                T(App.updateNotes, 13.5f.sp, color = Soft, lineHeight = 20.sp)
+            }
+        }
+        Spacer(Modifier.height(28.dp))
         val pr = com.xcluice.app.data.Updater.progress
         if (pr in 0f..0.995f) {
             Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Glass)) {

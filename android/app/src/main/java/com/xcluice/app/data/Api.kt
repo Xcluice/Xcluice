@@ -16,6 +16,7 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 data class AuthRes(val ok: Boolean, val msg: String = "", val userId: String? = null)
+data class ReleaseInfo(val build: Int, val notes: String)
 
 fun JSONObject.str(k: String): String? = if (isNull(k)) null else optString(k)
 
@@ -31,9 +32,9 @@ object Api {
     private val JSON_T = "application/json".toMediaType()
     private val lock = Mutex()
 
-    var token: String? = null
-    var refreshToken: String? = null
-    var expiresAt: Long = 0L
+    @Volatile var token: String? = null
+    @Volatile var refreshToken: String? = null
+    @Volatile var expiresAt: Long = 0L
     var onSession: (() -> Unit)? = null
 
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
@@ -56,7 +57,7 @@ object Api {
                 try { http.newCall(r).execute().use { it.code to (it.body?.string() ?: "") } }
                 catch (e: Exception) { -1 to "" }
             }
-            if (res.first in 200..299) applySession(JSONObject(res.second))
+            if (res.first in 200..299) runCatching { applySession(JSONObject(res.second)) }
             else if (res.first == 400 || res.first == 401) { token = null; refreshToken = null; onSession?.invoke() }
         }
     }
@@ -114,7 +115,7 @@ object Api {
         }
         if (res.first == -1) return AuthRes(false, "No connection")
         if (res.first !in 200..299) return AuthRes(false, "Invalid credentials")
-        val o = JSONObject(res.second)
+        val o = runCatching { JSONObject(res.second) }.getOrNull() ?: return AuthRes(false, "Unexpected server response")
         applySession(o)
         return AuthRes(true, "", o.optJSONObject("user")?.str("id"))
     }
@@ -133,7 +134,7 @@ object Api {
             val m = runCatching { JSONObject(res.second).let { it.str("msg") ?: it.str("error_description") ?: "" } }.getOrDefault("")
             return AuthRes(false, if (m.contains("already", true)) "Username already taken" else m.ifBlank { "Couldn't create account" })
         }
-        val o = JSONObject(res.second)
+        val o = runCatching { JSONObject(res.second) }.getOrNull() ?: return AuthRes(false, "Unexpected server response")
         if (o.str("access_token") == null) return AuthRes(false, "Email confirmation is on for this project")
         applySession(o)
         return AuthRes(true, "", o.optJSONObject("user")?.str("id"))
@@ -188,7 +189,7 @@ object Api {
     private fun parsePosts(a: JSONArray): List<Post> {
         val out = ArrayList<Post>()
         for (i in 0 until a.length()) {
-            val o = a.getJSONObject(i)
+            val o = a.optJSONObject(i) ?: continue
             val created = o.str("created_at") ?: ""
             out.add(
                 Post(
@@ -293,7 +294,7 @@ object Api {
         val a = getArr("/rest/v1/chat_users?order=last_active.desc") ?: return null
         val out = ArrayList<ChatUser>()
         for (i in 0 until a.length()) {
-            val o = a.getJSONObject(i)
+            val o = a.optJSONObject(i) ?: continue
             out.add(ChatUser(o.optString("uid"), o.str("name") ?: "?", o.str("email") ?: "", o.str("photo"), o.str("last_active")))
         }
         return out
@@ -309,7 +310,7 @@ object Api {
     private fun parseMsgs(a: JSONArray): List<Msg> {
         val out = ArrayList<Msg>()
         for (i in 0 until a.length()) {
-            val o = a.getJSONObject(i)
+            val o = a.optJSONObject(i) ?: continue
             val created = o.str("created_at") ?: ""
             out.add(
                 Msg(
@@ -372,7 +373,7 @@ object Api {
         val a = getArr("/rest/v1/chat_reactions?select=message_id,uid,emoji&limit=2000") ?: return null
         val out = ArrayList<Reaction>()
         for (i in 0 until a.length()) {
-            val o = a.getJSONObject(i)
+            val o = a.optJSONObject(i) ?: continue
             out.add(Reaction(o.optLong("message_id"), o.optString("uid"), o.optString("emoji")))
         }
         return out
@@ -381,7 +382,7 @@ object Api {
     suspend fun liveMessageIds(): List<Long>? {
         val a = getArr("/rest/v1/chat_messages?select=id&order=id.desc&limit=400") ?: return null
         val out = ArrayList<Long>()
-        for (i in 0 until a.length()) out.add(a.getJSONObject(i).optLong("id"))
+        for (i in 0 until a.length()) a.optJSONObject(i)?.let { out.add(it.optLong("id")) }
         return out
     }
 
@@ -400,7 +401,7 @@ object Api {
         val a = getArr("/rest/v1/fosthub_users?select=$sel&limit=1000") ?: return null
         val out = ArrayList<Profile>()
         for (i in 0 until a.length()) {
-            val o = a.getJSONObject(i)
+            val o = a.optJSONObject(i) ?: continue
             out.add(Profile(
                 o.optString("id"), o.str("username") ?: "", o.str("display_name") ?: "User", o.str("email") ?: "",
                 o.str("avatar_url"), o.str("role") ?: "", o.str("created_at"), o.optBoolean("verified", false),
@@ -414,7 +415,7 @@ object Api {
     suspend fun follows(uid: String): List<Pair<String, String>>? {
         val a = getArr("/rest/v1/follows?select=follower,following&or=(follower.eq.${enc(uid)},following.eq.${enc(uid)})&limit=1000") ?: return null
         val out = ArrayList<Pair<String, String>>()
-        for (i in 0 until a.length()) { val o = a.getJSONObject(i); out.add(o.optString("follower") to o.optString("following")) }
+        for (i in 0 until a.length()) { val o = a.optJSONObject(i) ?: continue; out.add(o.optString("follower") to o.optString("following")) }
         return out
     }
 
@@ -445,7 +446,7 @@ object Api {
         val a = getArr("/rest/v1/stories?select=id,uid,media_url,kind,caption,created_at,expires_at&expires_at=gt.${enc(java.time.Instant.now().toString())}&order=created_at.asc&limit=500") ?: return null
         val out = ArrayList<Story>()
         for (i in 0 until a.length()) {
-            val o = a.getJSONObject(i)
+            val o = a.optJSONObject(i) ?: continue
             out.add(Story(o.optLong("id"), o.optString("uid"), o.optString("media_url"), o.str("kind") ?: "image", o.str("caption"), parseMs(o.str("created_at")), parseMs(o.str("expires_at"))))
         }
         return out
@@ -491,18 +492,29 @@ object Api {
         return if (t.isBlank() || t == "null") null else t
     }
 
-    /** Highest published android-build-N on GitHub (public API, nothing touches Supabase). */
-    suspend fun latestBuild(): Int? = withContext(Dispatchers.IO) {
+    /** Highest published android-build-N on GitHub along with its release notes. */
+    suspend fun latestRelease(): ReleaseInfo? = withContext(Dispatchers.IO) {
         try {
             val r = Request.Builder().url("https://api.github.com/repos/Xcluice/Xcluice/releases?per_page=15")
                 .header("Accept", "application/vnd.github+json").build()
             http.newCall(r).execute().use { res ->
                 if (!res.isSuccessful) return@use null
                 val a = JSONArray(res.body?.string() ?: "[]")
-                (0 until a.length()).mapNotNull { a.getJSONObject(it).optString("tag_name").removePrefix("android-build-").takeIf { t -> t.all(Char::isDigit) && t.isNotEmpty() }?.toIntOrNull() }.maxOrNull()
+                var best: ReleaseInfo? = null
+                for (i in 0 until a.length()) {
+                    val o = a.optJSONObject(i) ?: continue
+                    val n = o.optString("tag_name").removePrefix("android-build-")
+                        .takeIf { t -> t.all(Char::isDigit) && t.isNotEmpty() }?.toIntOrNull() ?: continue
+                    if (best == null || n > best.build) {
+                        best = ReleaseInfo(n, o.optString("body", "").trim())
+                    }
+                }
+                best
             }
         } catch (e: Exception) { null }
     }
+
+    suspend fun latestBuild(): Int? = latestRelease()?.build
 
     /** (minVersionCode, apkUrl, message) or null when unreachable. */
     suspend fun updateConfig(): Triple<Int, String, String>? {

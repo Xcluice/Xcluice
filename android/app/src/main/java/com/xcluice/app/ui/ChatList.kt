@@ -129,7 +129,7 @@ private fun ChatList() {
             val peer = if (m.uid == me.id) to else if (to == me.id) m.uid else continue
             latest[peer] = m
         }
-        users.filter { it.uid != me.id }.map { u ->
+        users.distinctBy { it.uid }.filter { it.uid != me.id }.map { u ->
             val last: Msg? = latest[u.uid]
             val lastTs = last?.createdMs ?: 0L
             val fromThem = last != null && last.uid == u.uid

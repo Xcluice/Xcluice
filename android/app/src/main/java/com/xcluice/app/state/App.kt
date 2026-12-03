@@ -22,6 +22,7 @@ import org.json.JSONArray
 import com.xcluice.app.data.Realtime
 import com.xcluice.app.data.User
 import com.xcluice.app.data.parseMs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -34,6 +35,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
+import java.util.Collections
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
@@ -106,40 +108,46 @@ object App {
     var toastMsg by mutableStateOf<String?>(null)
 
     var blocked by mutableStateOf<Set<String>>(emptySet())
-    private val seenIds = HashSet<Long>()
-    val renderedIds = HashSet<Long>()
+    private val seenIds: MutableSet<Long> = Collections.synchronizedSet(HashSet())
+    val renderedIds: MutableSet<Long> = Collections.synchronizedSet(HashSet())
     private var lastId: Long? = null
     private var tempSeq = -1L
     private var reactionPending = 0
     private var lastTyping = 0L
     private var loopsOn = false
     private var backgrounded = false
+    private var outboxResumed = false
     private var loopJob: Job? = null
     private var rt: Realtime? = null
 
     var updateRequired by mutableStateOf(false)
     var updateUrl by mutableStateOf("")
     var updateMsg by mutableStateOf("")
+    var updateNotes by mutableStateOf("")
     var newBuild by mutableStateOf(0)
     var newBuildDismissed by mutableStateOf(false)
-    /** Soft "update available" prompt from GitHub releases; throttled to once per 20 minutes. */
+    /** Checks GitHub releases for newer builds; throttled to once per 5 minutes. */
     fun checkLatestRelease() {
         val now = System.currentTimeMillis()
         if (now - prefs.getLong("rel_chk", 0L) < 5 * 60_000L) return
         scope.launch {
-            val n = Api.latestBuild() ?: return@launch
-            prefs.edit().putLong("rel_chk", System.currentTimeMillis()).putInt("rel_n", n).apply()
-            applyRelease(n)
+            val info = Api.latestRelease() ?: return@launch
+            prefs.edit().putLong("rel_chk", System.currentTimeMillis()).putInt("rel_n", info.build).putString("rel_notes", info.notes).apply()
+            applyRelease(info.build, info.notes)
         }
     }
     private var supaForce = false
     private var relForce = false
-    private fun applyRelease(n: Int) {
+    private fun applyRelease(n: Int, notes: String = prefs.getString("rel_notes", "") ?: "") {
         newBuild = if (n > versionCode()) n else 0
         newBuildDismissed = prefs.getInt("rel_dismissed", 0) >= n
         // any newer published build is mandatory
         relForce = newBuild > 0
-        if (relForce) { updateUrl = newBuildUrl(); updateMsg = "A new version of Xcluice is required to continue. Update now to keep chatting and posting." }
+        if (relForce) {
+            updateUrl = newBuildUrl()
+            updateMsg = "A new version of Xcluice is required to continue. Update now to keep chatting and posting."
+            updateNotes = notes
+        }
         updateRequired = supaForce || relForce
     }
     fun dismissNewBuild() { prefs.edit().putInt("rel_dismissed", newBuild).apply(); newBuildDismissed = true }
@@ -165,8 +173,8 @@ object App {
         }
     }
 
-    private var inited = false
-    fun ensureInit(ctx: Context) { if (!inited) init(ctx) }
+    @Volatile private var inited = false
+    @Synchronized fun ensureInit(ctx: Context) { if (!inited) init(ctx) }
 
     @Volatile var svcRunning = false
     @Volatile var pushToken: String? = null
@@ -180,7 +188,7 @@ object App {
 
     /** Session tokens are worth stealing, so they live in a Keystore-backed encrypted file
      *  instead of plain SharedPreferences — safe even if the device is rooted or a backup
-     *  of app data is extracted. Falls back to a plain store only if the encrypted one is
+     *  of app data is extracted. Falls back to a separate plain store only if the encrypted one is
      *  corrupt (e.g. after a Keystore wipe), so a bad state can't lock people out. */
     private fun securePrefs(ctx: Context): SharedPreferences = try {
         val key = MasterKey.Builder(ctx).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
@@ -189,16 +197,16 @@ object App {
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
         )
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
         runCatching { ctx.deleteSharedPreferences("xcluice_secure") }
-        ctx.getSharedPreferences("xcluice", Context.MODE_PRIVATE)
+        ctx.getSharedPreferences("xcluice_fallback", Context.MODE_PRIVATE)
     }
 
     /** One-time move from the old plaintext "xcluice" file into the encrypted one, so people
      *  upgrading don't get signed out. Runs once; the old file is wiped either way. */
     private fun migrateLegacyPrefs(ctx: Context) {
         val legacy = ctx.getSharedPreferences("xcluice", Context.MODE_PRIVATE)
-        if (legacy.all.isEmpty()) return
+        if (prefs === legacy || legacy.all.isEmpty()) return
         if (prefs.getString("access", null) == null && prefs.getString("user", null) == null) {
             val e = prefs.edit()
             for ((k, v) in legacy.all) when (v) {
@@ -214,14 +222,15 @@ object App {
         legacy.edit().clear().apply()
     }
 
-    fun init(ctx: Context) {
-        inited = true
+    @Synchronized fun init(ctx: Context) {
+        if (inited) return
         appCtx = ctx.applicationContext
-        prefs = securePrefs(ctx)
-        cache = ctx.getSharedPreferences("xcache", Context.MODE_PRIVATE)
+        prefs = securePrefs(appCtx)
+        cache = appCtx.getSharedPreferences("xcache", Context.MODE_PRIVATE)
         // one-time move of existing encrypted caches
         if (!cache.contains("moved")) { cache.edit().apply { for (k in listOf("c_users","c_msgs","c_posts","outbox","blocks")) prefs.getString(k, null)?.let { putString(k, it) }; putBoolean("moved", true) }.apply() }
-        migrateLegacyPrefs(ctx)
+        migrateLegacyPrefs(appCtx)
+        inited = true
         runCatching { val a = JSONArray(prefs.getString("seen", "[]")); seen = (0 until a.length()).map { a.getLong(it) }.toSet() }
         // sessions from a previous backend (e.g. the old Sydney project) are invalid here: force a fresh sign-in
         if (prefs.getString("backend", null) != Cfg.SB) {
@@ -245,20 +254,20 @@ object App {
             runCatching {
                 blocked = JSONArray(cache.getString("blocks", "[]")).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
                 JSONArray(cache.getString("c_users", "[]")).let { a ->
-                    chatUsers = (0 until a.length()).map { val o = a.getJSONObject(it); ChatUser(o.optString("u"), o.optString("n"), o.optString("e"), if (o.isNull("p")) null else o.optString("p"), if (o.isNull("l")) null else o.optString("l")) }
+                    chatUsers = (0 until a.length()).map { val o = a.getJSONObject(it); ChatUser(o.optString("u"), o.optString("n"), o.optString("e"), if (o.isNull("p")) null else o.optString("p"), if (o.isNull("l")) null else o.optString("l")) }.distinctBy { it.uid }
                     if (chatUsers.isNotEmpty()) chatUsersLoaded = true
                 }
                 JSONArray(cache.getString("c_msgs", "[]")).let { a ->
-                    val l = (0 until a.length()).map { val o = a.getJSONObject(it); Msg(o.getLong("i"), o.optString("u"), o.optString("n"), o.optString("t"), if (o.isNull("o")) null else o.optString("o"), if (o.isNull("r")) null else o.optLong("r"), o.optString("c"), o.optLong("m")) }
+                    val l = (0 until a.length()).map { val o = a.getJSONObject(it); Msg(o.getLong("i"), o.optString("u"), o.optString("n"), o.optString("t"), if (o.isNull("o")) null else o.optString("o"), if (o.isNull("r")) null else o.optLong("r"), o.optString("c"), o.optLong("m")) }.distinctBy { it.id }
                     if (l.isNotEmpty()) { messages = l; l.forEach { seenIds.add(it.id) }; lastId = l.maxOf { it.id } }
                 }
             }
         }
         runCatching {
-            cache.getString("c_posts", null)?.let { raw -> val l = Api.parsePostsPublic(JSONArray(raw)); if (l.isNotEmpty()) { posts = l.sortedWith(compareByDescending<Post> { it.pinned }.thenByDescending { it.createdMs }); ready = true } }
+            cache.getString("c_posts", null)?.let { raw -> val l = Api.parsePostsPublic(JSONArray(raw)).distinctBy { it.id }; if (l.isNotEmpty()) { posts = l.sortedWith(compareByDescending<Post> { it.pinned }.thenByDescending { it.createdMs }); ready = true } }
         }
         applyUpdate(prefs.getInt("upd_min", 0), prefs.getString("upd_url", "") ?: "", prefs.getString("upd_msg", "") ?: "")
-        applyRelease(prefs.getInt("rel_n", 0))
+        applyRelease(prefs.getInt("rel_n", 0), prefs.getString("rel_notes", "") ?: "")
         checkLatestRelease()
         checkUpdate()
         guest = prefs.getBoolean("guest", false)
@@ -284,8 +293,11 @@ object App {
     }
 
     fun toast(s: String) {
-        toastMsg = s
-        scope.launch { delay(2200); if (toastMsg == s) toastMsg = null }
+        scope.launch {
+            toastMsg = s
+            delay(2200)
+            if (toastMsg == s) toastMsg = null
+        }
     }
 
     // ---------------- auth ----------------
@@ -311,7 +323,7 @@ object App {
     fun continueAsGuest() { guest = true; prefs.edit().putBoolean("guest", true).apply(); scope.launch { bootData() } }
 
     fun signOut() {
-        loopsOn = false; loopJob?.cancel(); rt?.stop(); rt = null
+        loopsOn = false; outboxResumed = false; loopJob?.cancel(); rt?.stop(); rt = null
         com.xcluice.app.data.Push.unregister()
         com.xcluice.app.data.Fcm.unregister()
         scope.launch { Api.clearSession(); saveSession() }
@@ -427,7 +439,7 @@ object App {
             postsError = null
             Api.lastPostsRaw?.let { r -> cache.edit().putString("c_posts", r).apply() }
             val seen = rows.map { it.id }.toSet()
-            val all = rows + pins.filter { it.id !in seen }
+            val all = (rows + pins.filter { it.id !in seen }).distinctBy { it.id }
             posts = all.sortedWith(compareByDescending<Post> { it.pinned }.thenByDescending { it.createdMs })
             postsMore = rows.size == 30
             if (foreground) rows.maxOfOrNull { it.id }?.let { m -> if (m > prefs.getLong("n_post", -1L)) prefs.edit().putLong("n_post", m).apply() }
@@ -444,7 +456,7 @@ object App {
             if (rows == null) toast("Couldn't load more \u00B7 " + netMsg())
             if (rows != null) {
                 val seen = posts.map { it.id }.toSet()
-                posts = (posts + rows.filter { it.id !in seen }).sortedWith(compareByDescending<Post> { it.pinned }.thenByDescending { it.createdMs })
+                posts = (posts + rows.filter { it.id !in seen }).distinctBy { it.id }.sortedWith(compareByDescending<Post> { it.pinned }.thenByDescending { it.createdMs })
                 postsMore = rows.size == 30
             }
             postsLoading = false
@@ -638,6 +650,10 @@ object App {
     }
 
     // ---------------- chat ----------------
+    private suspend fun safeRun(block: suspend () -> Unit) {
+        try { block() } catch (e: CancellationException) { throw e } catch (_: Throwable) {}
+    }
+
     private fun startChat() {
         if (loopsOn) return
         loopsOn = true
@@ -647,34 +663,37 @@ object App {
                 if (me != null && to == me) scope.launch { typingFrom[from] = System.currentTimeMillis() }
             },
             onChange = { table ->
-                scope.launch { if (table == "chat_messages") fetchMessages() else if (table == "chat_reactions") syncState() }
+                scope.launch { if (table == "chat_messages") safeRun { fetchMessages() } else if (table == "chat_reactions") safeRun { syncState() } }
             }
         )
         rt?.start(Api.token)
         loopJob = scope.launch {
             coroutineScope {
-                launch { fetchMessages() }; launch { fetchUsers() }; launch { syncState() }; launch { loadBlocks() }
-                launch { user?.let { Api.presence(it) } }
+                launch { safeRun { fetchMessages() } }
+                launch { safeRun { fetchUsers() } }
+                launch { safeRun { syncState() } }
+                launch { safeRun { loadBlocks() } }
+                launch { safeRun { user?.let { Api.presence(it) } } }
             }
             var t = 0
             while (loopsOn) {
                 if (!foreground) { delay(4000); backgrounded = true; continue }
-                if (backgrounded) { backgrounded = false; fetchMessages(); syncState() }
+                if (backgrounded) { backgrounded = false; safeRun { fetchMessages() }; safeRun { syncState() } }
                 delay(1000)
                 t++
                 tick = System.currentTimeMillis()
-                if (t % 8 == 0) scope.launch { fetchMessages() }
-                if (t % 30 == 0) scope.launch { syncState() }
-                if (t % 30 == 15) scope.launch { Api.keepFresh() }
-                if (t % 25 == 0) user?.let { Api.presence(it) }
-                if (t % 15 == 0) fetchUsers()
+                if (t % 8 == 0) scope.launch { safeRun { fetchMessages() } }
+                if (t % 30 == 0) scope.launch { safeRun { syncState() } }
+                if (t % 30 == 15) scope.launch { safeRun { Api.keepFresh() } }
+                if (t % 25 == 0) scope.launch { safeRun { user?.let { Api.presence(it) } } }
+                if (t % 15 == 0) scope.launch { safeRun { fetchUsers() } }
                 if (t % 60 == 0) loadSocial()
             }
         }
     }
 
     private suspend fun fetchUsers() {
-        Api.chatUsers()?.let { chatUsers = it; chatUsersLoaded = true; cacheChat() }
+        Api.chatUsers()?.let { chatUsers = it.distinctBy { u -> u.uid }; chatUsersLoaded = true; cacheChat() }
     }
 
     private fun cacheChat() {
@@ -714,7 +733,7 @@ object App {
         if (fresh.isEmpty()) return
         val me = user?.id
         val pending = messages.filter { t -> t.temp && fresh.none { f -> f.uid == me && f.toUid == t.toUid && f.text == t.text } }
-        messages = messages.filter { !it.temp } + fresh + pending
+        messages = (messages.filter { !it.temp } + fresh + pending).distinctBy { it.id }
         lastId = rows.last().id
         cacheChat()
         notifyFresh(fresh)
@@ -778,11 +797,13 @@ object App {
     }
     /** Re-sends anything still queued from a previous session (WhatsApp-style: messages wait for the network, never time out). */
     private fun resumeOutbox() {
+        if (outboxResumed) return
         val u = user ?: return
+        outboxResumed = true
         val a = outboxLoad(); if (a.length() == 0) return
         cache.edit().putString("outbox", "[]").apply()
         for (i in 0 until a.length()) {
-            val o = a.getJSONObject(i)
+            val o = a.optJSONObject(i) ?: continue
             val tid = tempSeq--; val to = o.optString("to"); val text = o.optString("t")
             val rep = if (o.isNull("r")) null else o.optLong("r")
             val start = o.optLong("s", System.currentTimeMillis())

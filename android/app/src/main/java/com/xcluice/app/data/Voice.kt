@@ -1,6 +1,7 @@
 package com.xcluice.app.data
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Build
@@ -32,10 +33,16 @@ object VoicePlayer {
         playingId = id
         progress = 0f; seconds = 0f
         try {
+            p.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
             p.setDataSource(url)
-            p.setOnPreparedListener { it.start() }
-            p.setOnCompletionListener { stop() }
-            p.setOnErrorListener { _, _, _ -> stop(); true }
+            p.setOnPreparedListener { if (mp === p) runCatching { it.start() } }
+            p.setOnCompletionListener { if (mp === p) stop() }
+            p.setOnErrorListener { _, _, _ -> if (mp === p) stop(); true }
             p.prepareAsync()
         } catch (e: Exception) { stop(); return }
         loop = scope.launch {

@@ -69,8 +69,8 @@ class MainActivity : ComponentActivity() {
 
     @android.annotation.SuppressLint("BatteryLife")
     private fun askBatteryExemption() {
-        val pm = getSystemService(android.os.PowerManager::class.java)
-        val sp = getSharedPreferences("xcluice", MODE_PRIVATE)
+        val pm = getSystemService(android.os.PowerManager::class.java) ?: return
+        val sp = getSharedPreferences("xcluice_ui", MODE_PRIVATE)
         if (App.fcmConfirmed() || pm.isIgnoringBatteryOptimizations(packageName) || sp.getBoolean("batt_asked", false)) return
         sp.edit().putBoolean("batt_asked", true).apply()
         runCatching {

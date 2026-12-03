@@ -112,7 +112,7 @@ import java.time.format.TextStyle as JTextStyle
 
 private sealed class TItem {
     abstract val key: String
-    class Day(val label: String) : TItem() { override val key = "d$label" }
+    class Day(val label: String, override val key: String) : TItem()
     class Head(val m: Msg, val isMe: Boolean, val first: Boolean) : TItem() { override val key = "h${m.id}" }
     class Bubble(val m: Msg, val isMe: Boolean) : TItem() { override val key = "m${m.id}" }
 }
@@ -156,14 +156,15 @@ fun ChatThread(person: ChatUser) {
     val msgs = App.threadMessages()
     val rx = App.reactions
     val items = remember(msgs) {
+        val unique = msgs.distinctBy { it.id }
         val out = ArrayList<TItem>()
         var prev: Msg? = null
         var prevDay = ""
-        for (m in msgs) {
+        for (m in unique) {
             val day = Instant.ofEpochMilli(m.createdMs).atZone(ZONE).toLocalDate().toString()
             val newDay = day != prevDay
             val newGroup = prev == null || newDay || prev.uid != m.uid || (m.createdMs - prev.createdMs) > 5 * 60_000
-            if (newDay) out.add(TItem.Day(dayLabel(m.createdMs)))
+            if (newDay) out.add(TItem.Day(dayLabel(m.createdMs), "d_${day}_${m.id}"))
             val isMe = m.uid == me.id
             if (newGroup) out.add(TItem.Head(m, isMe, prev == null || newDay))
             out.add(TItem.Bubble(m, isMe))

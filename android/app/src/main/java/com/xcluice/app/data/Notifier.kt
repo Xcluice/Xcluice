@@ -28,15 +28,17 @@ object Notifier {
     fun setup(ctx: Context) {
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = ctx.getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel(CH_MSG, "Messages", NotificationManager.IMPORTANCE_HIGH))
-            nm.createNotificationChannel(NotificationChannel(CH_POST, "New posts", NotificationManager.IMPORTANCE_DEFAULT))
+            nm?.createNotificationChannel(NotificationChannel(CH_MSG, "Messages", NotificationManager.IMPORTANCE_HIGH))
+            nm?.createNotificationChannel(NotificationChannel(CH_POST, "New posts", NotificationManager.IMPORTANCE_DEFAULT))
         }
 
-        if (App.fcmConfirmed()) { WorkManager.getInstance(ctx).cancelUniqueWork("xc-check"); return }
-        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
-            "xc-check", ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<CheckWorker>(15, TimeUnit.MINUTES).build()
-        )
+        if (App.fcmConfirmed()) { runCatching { WorkManager.getInstance(ctx).cancelUniqueWork("xc-check") }; return }
+        runCatching {
+            WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
+                "xc-check", ExistingPeriodicWorkPolicy.KEEP,
+                PeriodicWorkRequestBuilder<CheckWorker>(15, TimeUnit.MINUTES).build()
+            )
+        }
     }
 
     private fun allowed(ctx: Context) =
@@ -86,6 +88,7 @@ object Notifier {
 
 class CheckWorker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
     override suspend fun doWork(): Result {
+        App.ensureInit(applicationContext)
         if (!App.foreground && !App.svcRunning && !App.fcmConfirmed()) runCatching { App.checkNotifications() }
         return Result.success()
     }
