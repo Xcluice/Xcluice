@@ -26,14 +26,14 @@ object Updater {
     @Volatile private var running = false
     @Volatile private var lastReport = 0L
 
-    private fun setProgress(p: Float, force: Boolean = false) {
+    private fun reportProgress(p: Float, force: Boolean = false) {
         val now = System.currentTimeMillis()
         if (!force && now - lastReport < 60L) return
         lastReport = now
         mainScope.launch { progress = p }
     }
 
-    private fun setError(msg: String?) {
+    private fun reportError(msg: String?) {
         mainScope.launch { error = msg }
     }
 
@@ -41,24 +41,24 @@ object Updater {
         val app = ctx.applicationContext
         // Android asks once for "install unknown apps" permission; send the user there and resume on return
         if (android.os.Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) {
-            setError("Allow Xcluice to install updates, then tap Update again")
+            reportError("Allow Xcluice to install updates, then tap Update again")
             runCatching {
                 app.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + app.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             return
         }
         if (running) return
-        running = true; setError(null); setProgress(0f, true)
+        running = true; reportError(null); reportProgress(0f, true)
         scope.launch {
             try {
                 val dir = File(app.cacheDir, "updates").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
                 val out = File(dir, "Xcluice.apk")
                 if (tryPatch(app, url, out)) {
-                    setProgress(2f, true)
+                    reportProgress(2f, true)
                     withContext(Dispatchers.Main.immediate) { install(app, out) }
                     return@launch
                 }
-                setProgress(0f, true)
+                reportProgress(0f, true)
                 Api.http.newCall(Request.Builder().url(url).build()).execute().use { r ->
                     if (!r.isSuccessful) throw RuntimeException("HTTP " + r.code)
                     val body = r.body ?: throw RuntimeException("empty")
@@ -69,15 +69,15 @@ object Updater {
                         while (true) {
                             val n = ins.read(buf); if (n < 0) break
                             os.write(buf, 0, n); got += n
-                            setProgress((got.toFloat() / total).coerceIn(0f, 0.99f))
+                            reportProgress((got.toFloat() / total).coerceIn(0f, 0.99f))
                         }
                     } }
                 }
-                setProgress(2f, true)
+                reportProgress(2f, true)
                 withContext(Dispatchers.Main.immediate) { install(app, out) }
             } catch (e: Exception) {
-                setError("Download failed. Check your connection and tap Update again")
-                setProgress(-1f, true)
+                reportError("Download failed. Check your connection and tap Update again")
+                reportProgress(-1f, true)
             } finally { running = false }
         }
     }
@@ -97,7 +97,7 @@ object Updater {
                 while (true) {
                     val n = ins.read(buf); if (n < 0) break
                     bo.write(buf, 0, n); got += n
-                    setProgress((got.toFloat() / total * 0.9f).coerceIn(0f, 0.9f))
+                    reportProgress((got.toFloat() / total * 0.9f).coerceIn(0f, 0.9f))
                 }
             }
             bo.toByteArray()
@@ -114,12 +114,12 @@ object Updater {
             app.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
         } catch (e: Exception) {
-            setError("Couldn't open installer. Tap Install again")
+            reportError("Couldn't open installer. Tap Install again")
         }
     }
 
     fun reinstall(app: Context) {
         val f = File(File(app.cacheDir, "updates"), "Xcluice.apk")
-        if (f.exists() && f.length() > 0) install(app, f) else setError("Update file missing. Tap Update again")
+        if (f.exists() && f.length() > 0) install(app, f) else reportError("Update file missing. Tap Update again")
     }
 }
