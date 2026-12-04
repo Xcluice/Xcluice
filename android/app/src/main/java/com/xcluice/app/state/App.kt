@@ -664,7 +664,8 @@ object App {
             },
             onChange = { table ->
                 scope.launch { if (table == "chat_messages") safeRun { fetchMessages() } else if (table == "chat_reactions") safeRun { syncState() } }
-            }
+            },
+            onMessage = { m -> scope.launch { onRealtimeMessage(m) } }
         )
         rt?.start(Api.token)
         loopJob = scope.launch {
@@ -726,13 +727,31 @@ object App {
         scope.launch { if (Api.unblockUser(me, uid)) toast("$name unblocked") else { blocked = blocked + uid; toast("Couldn't unblock") } }
     }
 
+    private fun onRealtimeMessage(m: Msg) {
+        val me = user?.id ?: return
+        if (m.uid != me && m.toUid != me) return
+        if (m.id > 0L) {
+            if (!seenIds.add(m.id)) return
+            val keep = messages.filterNot { t -> t.temp && t.uid == m.uid && t.toUid == m.toUid && t.text == m.text }
+            messages = (keep + m).distinctBy { it.id }
+            val l = lastId
+            if (l == null || m.id > l) lastId = m.id
+            cacheChat()
+            notifyFresh(listOf(m))
+        } else {
+            val dup = messages.any { it.uid == m.uid && it.toUid == m.toUid && it.text == m.text && kotlin.math.abs(it.createdMs - m.createdMs) < 15_000L }
+            if (dup) return
+            val local = m.copy(id = tempSeq--, temp = true)
+            messages = messages + local
+        }
+    }
+
     private suspend fun fetchMessages() {
         val rows = Api.messages(lastId) ?: return
         if (rows.isEmpty()) { return }
         val fresh = rows.filter { seenIds.add(it.id) }
         if (fresh.isEmpty()) return
-        val me = user?.id
-        val pending = messages.filter { t -> t.temp && fresh.none { f -> f.uid == me && f.toUid == t.toUid && f.text == t.text } }
+        val pending = messages.filter { t -> t.temp && fresh.none { f -> f.uid == t.uid && f.toUid == t.toUid && f.text == t.text } }
         messages = (messages.filter { !it.temp } + fresh + pending).distinctBy { it.id }
         lastId = rows.last().id
         cacheChat()
@@ -781,7 +800,9 @@ object App {
         val to = thread?.uid ?: return
         val rep = reply; reply = null
         val tid = tempSeq--
-        messages = messages + Msg(tid, u.id, u.displayName, text, to, rep?.id, java.time.Instant.now().toString(), System.currentTimeMillis(), true)
+        val local = Msg(tid, u.id, u.displayName, text, to, rep?.id, java.time.Instant.now().toString(), System.currentTimeMillis(), true)
+        messages = messages + local
+        rt?.sendChatBroadcast(local)
         scope.launch { deliver(u, tid, text, to, rep?.id) }
     }
 
@@ -837,6 +858,7 @@ object App {
         else messages.map { if (it.id == tid) saved else it }
         val l = lastId
         if (l == null || saved.id > l) lastId = saved.id
+        rt?.sendChatBroadcast(saved)
     }
 
     fun sendVoice(f: File, secs: Int) {

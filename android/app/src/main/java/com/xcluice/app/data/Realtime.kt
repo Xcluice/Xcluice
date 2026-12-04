@@ -15,8 +15,12 @@ import okhttp3.WebSocketListener
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Minimal Supabase Realtime (Phoenix) client for typing broadcasts and chat_messages/chat_reactions changes. */
-class Realtime(private val onTyping: (fromUid: String, toUid: String) -> Unit, private val onChange: (table: String) -> Unit = {}) {
+/** Minimal Supabase Realtime (Phoenix) client for instant chat broadcast, typing, and postgres_changes. */
+class Realtime(
+    private val onTyping: (fromUid: String, toUid: String) -> Unit,
+    private val onChange: (table: String) -> Unit = {},
+    private val onMessage: (Msg) -> Unit = {}
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var ws: WebSocket? = null
     private var job: Job? = null
@@ -47,6 +51,24 @@ class Realtime(private val onTyping: (fromUid: String, toUid: String) -> Unit, p
         ws = null
     }
 
+    private fun parseRecord(o: JSONObject, temp: Boolean = false): Msg? {
+        val uid = o.str("uid") ?: return null
+        val text = o.str("text") ?: return null
+        val created = o.str("created_at") ?: java.time.Instant.now().toString()
+        val ms = parseMs(created).let { if (it > 0L) it else System.currentTimeMillis() }
+        return Msg(
+            id = o.optLong("id", 0L),
+            uid = uid,
+            name = o.str("name") ?: "",
+            text = text,
+            toUid = o.str("to_uid"),
+            replyTo = if (o.isNull("reply_to")) null else o.optLong("reply_to"),
+            createdAt = created,
+            createdMs = ms,
+            temp = temp
+        )
+    }
+
     private suspend fun connect(accessToken: String?): Boolean {
         val url = "wss://wwtuuhugmgvopmlrgery.supabase.co/realtime/v1/websocket?apikey=${Cfg.KEY}&vsn=1.0.0"
         val closed = kotlinx.coroutines.CompletableDeferred<Unit>()
@@ -70,15 +92,27 @@ class Realtime(private val onTyping: (fromUid: String, toUid: String) -> Unit, p
             override fun onMessage(webSocket: WebSocket, text: String) {
                 runCatching {
                     val o = JSONObject(text)
-                    if (o.optString("event") == "postgres_changes") {
-                        val tbl = o.optJSONObject("payload")?.optJSONObject("data")?.optString("table") ?: ""
-                        if (tbl.isNotEmpty()) onChange(tbl)
-                    }
-                    if (o.optString("event") == "broadcast") {
+                    val ev = o.optString("event")
+                    if (ev == "postgres_changes") {
+                        val data = o.optJSONObject("payload")?.optJSONObject("data") ?: return
+                        val tbl = data.optString("table")
+                        if (tbl == "chat_messages") {
+                            val rec = data.optJSONObject("record")
+                            val parsed = rec?.let { parseRecord(it, temp = false) }
+                            if (parsed != null && parsed.id > 0L) onMessage(parsed)
+                            else onChange(tbl)
+                        } else if (tbl.isNotEmpty()) {
+                            onChange(tbl)
+                        }
+                    } else if (ev == "broadcast") {
                         val p = o.optJSONObject("payload") ?: return
-                        if (p.optString("event") == "typing") {
-                            val d = p.optJSONObject("payload") ?: return
+                        val bev = p.optString("event")
+                        val d = p.optJSONObject("payload") ?: return
+                        if (bev == "typing") {
                             onTyping(d.optString("uid"), d.optString("to_uid"))
+                        } else if (bev == "chat_msg") {
+                            val id = d.optLong("id", 0L)
+                            parseRecord(d, temp = id <= 0L)?.let { onMessage(it) }
                         }
                     }
                 }
@@ -112,6 +146,22 @@ class Realtime(private val onTyping: (fromUid: String, toUid: String) -> Unit, p
     fun sendTyping(fromUid: String, toUid: String) {
         val inner = JSONObject().put("type", "broadcast").put("event", "typing")
             .put("payload", JSONObject().put("uid", fromUid).put("to_uid", toUid))
+        val m = JSONObject().put("topic", topic).put("event", "broadcast")
+            .put("payload", inner).put("ref", nextRef())
+        runCatching { ws?.send(m.toString()) }
+    }
+
+    /** Push a chat message immediately over the open WebSocket so the peer sees it in ~50-100ms. */
+    fun sendChatBroadcast(msg: Msg) {
+        val payload = JSONObject()
+            .put("id", if (msg.temp) 0L else msg.id)
+            .put("uid", msg.uid)
+            .put("name", msg.name)
+            .put("text", msg.text)
+            .put("to_uid", msg.toUid ?: JSONObject.NULL)
+            .put("reply_to", msg.replyTo ?: JSONObject.NULL)
+            .put("created_at", msg.createdAt)
+        val inner = JSONObject().put("type", "broadcast").put("event", "chat_msg").put("payload", payload)
         val m = JSONObject().put("topic", topic).put("event", "broadcast")
             .put("payload", inner).put("ref", nextRef())
         runCatching { ws?.send(m.toString()) }

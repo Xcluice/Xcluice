@@ -38,8 +38,8 @@ jobs:
           tag_name: android-build-${{ github.run_number }}
           name: Xcluice app build ${{ github.run_number }}
           body: |
-            - Enabled R8 code minification and resource shrinking for a much smaller APK
-            - Removed incremental patch repacking so DEX files stay compressed and standard AGP packaging is used
+            - Instant WebSocket chat delivery: parses incoming chat_messages directly from Realtime records and broadcasts new messages over the open socket
+            - Compact R8-minified signed APK (~2.3 MB) with resource shrinking enabled
             - Includes all stability fixes across auth/Keystore, background sync, chat, and media viewers
           files: |
             Xcluice.apk
