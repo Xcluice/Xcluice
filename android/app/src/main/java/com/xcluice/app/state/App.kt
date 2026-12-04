@@ -907,14 +907,25 @@ object App {
         }
     }
 
-    fun deleteMessage(m: Msg) {
+    fun deleteMessage(m: Msg) = deleteMessages(listOf(m))
+
+    fun deleteMessages(list: List<Msg>) {
         val u = user ?: return
-        if (m.uid != u.id || m.id <= 0) return
+        val targets = list.filter { it.uid == u.id && it.id > 0 }
+        if (targets.isEmpty()) return
+        val ids = targets.map { it.id }.toSet()
         val old = messages
-        messages = messages.filter { it.id != m.id }
-        reactions = reactions.filter { it.messageId != m.id }
+        messages = messages.filter { it.id !in ids }
+        reactions = reactions.filter { it.messageId !in ids }
         scope.launch {
-            if (!Api.deleteMessage(m.id)) { messages = old; toast("Couldn't delete for everyone (not allowed)") }
+            var failed = 0
+            for (m in targets) {
+                if (!Api.deleteMessage(m.id)) failed++
+            }
+            if (failed > 0) {
+                messages = old
+                toast("Couldn't delete some messages (not allowed)")
+            }
         }
     }
 }

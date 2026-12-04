@@ -38,9 +38,9 @@ jobs:
           tag_name: android-build-${{ github.run_number }}
           name: Xcluice app build ${{ github.run_number }}
           body: |
-            - Instant WebSocket chat delivery: parses incoming chat_messages directly from Realtime records and broadcasts new messages over the open socket
-            - Compact R8-minified signed APK (~2.3 MB) with resource shrinking enabled
-            - Includes all stability fixes across auth/Keystore, background sync, chat, and media viewers
+            - WhatsApp-style multi-message selection: long-press to select, tap to multi-select, top Reply/Copy/Delete bar, and quick emoji reactions for single selection
+            - Removed the Block button from the chat thread header
+            - Instant WebSocket chat delivery and compact ~2.3 MB R8-minified signed APK
           files: |
             Xcluice.apk
       - name: Collect errors

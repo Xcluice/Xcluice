@@ -2,6 +2,7 @@ package com.xcluice.app.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -155,6 +156,19 @@ fun ChatThread(person: ChatUser) {
 
     val msgs = App.threadMessages()
     val rx = App.reactions
+    var selectedIds by remember(person.uid) { mutableStateOf<Set<Long>>(emptySet()) }
+    val selectedMsgs = remember(msgs, selectedIds) {
+        if (selectedIds.isEmpty()) emptyList() else msgs.filter { it.id in selectedIds }
+    }
+    LaunchedEffect(selectedMsgs.size, selectedIds.size) {
+        if (selectedIds.isNotEmpty() && selectedMsgs.isEmpty()) selectedIds = emptySet()
+    }
+    BackHandler(selectedIds.isNotEmpty()) { selectedIds = emptySet() }
+
+    fun toggleSelect(id: Long) {
+        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+    }
+
     val items = remember(msgs) {
         val unique = msgs.distinctBy { it.id }
         val out = ArrayList<TItem>()
@@ -175,8 +189,55 @@ fun ChatThread(person: ChatUser) {
 
     Box(Modifier.fillMaxSize().background(Color.Black).blockTouches()) {
         Column(Modifier.fillMaxSize()) {
-            ThreadHeader(person)
-            ThreadMessages(items, rx, msgs, Modifier.weight(1f))
+            AnimatedContent(
+                targetState = selectedMsgs.isNotEmpty(),
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                label = "hdr"
+            ) { selecting ->
+                if (selecting) {
+                    SelectionHeader(
+                        selected = selectedMsgs,
+                        meId = me.id,
+                        onClear = { selectedIds = emptySet() }
+                    )
+                } else {
+                    ThreadHeader(person)
+                }
+            }
+            AnimatedVisibility(
+                visible = selectedMsgs.size == 1 && selectedMsgs.first().id > 0,
+                enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                exit = shrinkVertically(tween(160)) + fadeOut(tween(140))
+            ) {
+                val target = selectedMsgs.firstOrNull()
+                if (target != null) {
+                    val myEmoji = rx.firstOrNull { it.messageId == target.id && it.uid == me.id }?.emoji
+                    Row(
+                        Modifier.fillMaxWidth().background(Ink.copy(alpha = 0.96f))
+                            .drawBehind { drawLine(Hair, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        QUICK.forEach { e ->
+                            Box(
+                                Modifier.size(44.dp).pressable(true, 0.82f) {
+                                    App.react(target.id, e)
+                                    selectedIds = emptySet()
+                                }.clip(CircleShape).background(if (e == myEmoji) Color(0x380FADFF) else Glass),
+                                contentAlignment = Alignment.Center
+                            ) { T(e, 24.sp) }
+                        }
+                    }
+                }
+            }
+            ThreadMessages(
+                items = items,
+                rx = rx,
+                selectedIds = selectedIds,
+                onToggleSelect = { toggleSelect(it) },
+                modifier = Modifier.weight(1f)
+            )
             if (person.uid in App.blocked) {
                 Row(
                     Modifier.fillMaxWidth().background(Ink).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -187,15 +248,68 @@ fun ChatThread(person: ChatUser) {
                         T("Unblock", 13.sp, FontWeight.Bold, Color.Black)
                     }
                 }
-            } else Composer(person)
+            } else Composer()
         }
-        MsgSheet()
+    }
+}
+
+@Composable
+private fun SelectionHeader(selected: List<Msg>, meId: String, onClear: () -> Unit) {
+    val clip = LocalClipboardManager.current
+    val single = selected.singleOrNull()
+    val copyable = selected.filter { !it.isAudio }
+    val allMine = selected.isNotEmpty() && selected.all { it.uid == meId && it.id > 0 }
+
+    Row(
+        Modifier.fillMaxWidth().background(Panel2).statusBarsPadding()
+            .drawBehind { drawLine(Hair, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            Modifier.size(36.dp).pressable(true, 0.86f) { onClear() }.clip(CircleShape).background(Glass),
+            contentAlignment = Alignment.Center
+        ) { Glyph(G.CLOSE, 18.dp, Color.White, sw = 2.4f) }
+        Spacer(Modifier.width(4.dp))
+        T("${selected.size}", 18.sp, FontWeight.Bold, Color.White, modifier = Modifier.weight(1f))
+        if (single != null) {
+            Box(
+                Modifier.size(38.dp).pressable(true, 0.86f) { App.reply = single; onClear() }.clip(CircleShape).background(Glass),
+                contentAlignment = Alignment.Center
+            ) { Glyph(G.REPLY, 19.dp, Color.White) }
+        }
+        if (copyable.isNotEmpty()) {
+            Box(
+                Modifier.size(38.dp).pressable(true, 0.86f) {
+                    val out = if (copyable.size == 1) copyable.first().text
+                    else copyable.joinToString("\n") { "${it.name}: ${it.text}" }
+                    clip.setText(AnnotatedString(out))
+                    App.toast(if (copyable.size == 1) "Copied" else "Copied ${copyable.size} messages")
+                    onClear()
+                }.clip(CircleShape).background(Glass),
+                contentAlignment = Alignment.Center
+            ) { Glyph(G.COPY, 19.dp, Color.White) }
+        }
+        if (allMine) {
+            Box(
+                Modifier.size(38.dp).pressable(true, 0.86f) {
+                    val count = selected.size
+                    val msg = if (count == 1) "Delete this message for everyone? It disappears from every chat and can't be undone."
+                    else "Delete $count messages for everyone? They disappear from every chat and can't be undone."
+                    val toDelete = selected.toList()
+                    onClear()
+                    App.ask(msg, "Delete", true) { App.deleteMessages(toDelete) }
+                }.clip(CircleShape).background(Glass),
+                contentAlignment = Alignment.Center
+            ) { Glyph(G.TRASH, 19.dp, Color.White) }
+        }
     }
 }
 
 @Composable
 private fun ThreadHeader(person: ChatUser) {
-    val now = App.tick
+    App.tick // observe 1s tick for active/typing freshness
     val u = App.chatUsers.firstOrNull { it.uid == person.uid }
     val age = if (u?.lastActive != null) System.currentTimeMillis() - parseMs(u.lastActive) else Long.MAX_VALUE
     val typing = System.currentTimeMillis() - (App.typingFrom[person.uid] ?: 0L) < 3200L
@@ -223,7 +337,7 @@ private fun ThreadHeader(person: ChatUser) {
                 )
             }
         }
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).pressable(true, 0.98f) { App.openProfile(com.xcluice.app.data.Who(person.name, person.email, person.photo, person.uid)) }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 T(person.name, 17.sp, FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f, fill = false), spacing = (-0.1).sp)
                 if (App.isVerified(person.uid, person.email)) Tick(14.dp)
@@ -236,13 +350,6 @@ private fun ThreadHeader(person: ChatUser) {
                 }
             }
         }
-        val isB = person.uid in App.blocked
-        Box(
-            Modifier.pressable(true, 0.9f) {
-                if (isB) App.unblockContact(person.uid, person.name)
-                else App.ask("Block ${person.name}? You won't get their messages or notifications.", "Block", true) { App.blockContact(person.uid, person.name) }
-            }.clip(CircleShape).background(Glass).padding(horizontal = 12.dp, vertical = 8.dp)
-        ) { T(if (isB) "Unblock" else "Block", 12.5f.sp, FontWeight.SemiBold, if (isB) Color.White else Muted) }
     }
 }
 
@@ -272,7 +379,11 @@ private fun TypingDots() {
 
 @Composable
 private fun ThreadMessages(
-    items: List<TItem>, rx: List<com.xcluice.app.data.Reaction>, msgs: List<Msg>, modifier: Modifier
+    items: List<TItem>,
+    rx: List<com.xcluice.app.data.Reaction>,
+    selectedIds: Set<Long>,
+    onToggleSelect: (Long) -> Unit,
+    modifier: Modifier
 ) {
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -304,6 +415,7 @@ private fun ThreadMessages(
 
     val byId = remember(App.messages) { App.messages.associateBy { it.id } }
     val rxBy = remember(rx) { rx.groupBy { it.messageId } }
+    val selecting = selectedIds.isNotEmpty()
 
     if (items.isEmpty()) {
         Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -330,7 +442,17 @@ private fun ThreadMessages(
                     }
                     T(fmtClock(it.m.createdMs), 11.sp, color = Color(0xFF6B6B70))
                 }
-                is TItem.Bubble -> BubbleRow(it.m, it.isMe, byId, rxBy[it.m.id].orEmpty(), me = App.user?.id ?: "") { jumpTo(it) }
+                is TItem.Bubble -> BubbleRow(
+                    m = it.m,
+                    isMe = it.isMe,
+                    byId = byId,
+                    rs = rxBy[it.m.id].orEmpty(),
+                    me = App.user?.id ?: "",
+                    selected = it.m.id in selectedIds,
+                    selecting = selecting,
+                    onToggleSelect = { onToggleSelect(it.m.id) },
+                    onJump = { jumpTo(it) }
+                )
             }
         }
         item(key = "pad") { Spacer(Modifier.height(10.dp)) }
@@ -339,8 +461,15 @@ private fun ThreadMessages(
 
 @Composable
 private fun BubbleRow(
-    m: Msg, isMe: Boolean, byId: Map<Long, Msg>,
-    rs: List<com.xcluice.app.data.Reaction>, me: String, onJump: (Long) -> Unit
+    m: Msg,
+    isMe: Boolean,
+    byId: Map<Long, Msg>,
+    rs: List<com.xcluice.app.data.Reaction>,
+    me: String,
+    selected: Boolean,
+    selecting: Boolean,
+    onToggleSelect: () -> Unit,
+    onJump: (Long) -> Unit
 ) {
     val pop = remember { !App.renderedIds.contains(m.id) }
     val a = remember { Animatable(if (pop) 0f else 1f) }
@@ -351,9 +480,22 @@ private fun BubbleRow(
     val haptic = LocalHapticFeedback.current
     val maxW = (LocalConfiguration.current.screenWidthDp * 0.8f).dp
     val flash by animateColorAsState(if (App.flashId == m.id) Color(0x33FFFFFF) else Color.Transparent, tween(450), label = "fl")
+    val selBg by animateColorAsState(if (selected) Color(0x280FADFF) else Color.Transparent, tween(160), label = "sel")
 
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 1.dp)
+        Modifier.fillMaxWidth()
+            .background(selBg)
+            .pointerInput(m.id, selecting) {
+                detectTapGestures(
+                    onTap = { if (selecting) onToggleSelect() },
+                    onDoubleTap = { if (!selecting) App.react(m.id, QUICK[0]) else onToggleSelect() },
+                    onLongPress = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onToggleSelect()
+                    }
+                )
+            }
+            .padding(horizontal = 12.dp, vertical = 2.dp)
             .graphicsLayer {
                 alpha = a.value.coerceIn(0f, 1f)
                 val v = a.value
@@ -361,7 +503,8 @@ private fun BubbleRow(
                 scaleX = 0.95f + 0.05f * v; scaleY = 0.95f + 0.05f * v
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (isMe) 1f else 0f, 1f)
             },
-        horizontalArrangement = if (isMe) Arrangement.End else Arrangement.Start
+        horizontalArrangement = if (isMe) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Column(horizontalAlignment = if (isMe) Alignment.End else Alignment.Start) {
             Box(Modifier.widthIn(max = maxW)) {
@@ -372,12 +515,6 @@ private fun BubbleRow(
                         .then(if (isMe) Modifier.background(Brush.linearGradient(listOf(Color(0xFF0FADFF), Color(0xFF00C7C0)), androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset.Infinite)) else Modifier.background(Glass))
                         .drawBehind { drawRect(flash) }
                         .alpha05(m.temp)
-                        .pointerInput(m.id) {
-                            detectTapGestures(
-                                onDoubleTap = { App.react(m.id, QUICK[0]) },
-                                onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); App.sheetMsg = m }
-                            )
-                        }
                         .padding(if (m.isAudio) PaddingForAudio else PaddingForText)
                 ) {
                     Column {
@@ -388,7 +525,9 @@ private fun BubbleRow(
                                 Modifier.padding(bottom = 4.dp).height(IntrinsicSize.Min)
                                     .clip(RoundedCornerShape(0.dp, 8.dp, 8.dp, 0.dp))
                                     .background(if (isMe) Color(0x29000000) else Glass2)
-                                    .pointerInput(ro) { detectTapGestures(onTap = { onJump(ro) }) }
+                                    .pointerInput(ro, selecting) {
+                                        detectTapGestures(onTap = { if (selecting) onToggleSelect() else onJump(ro) })
+                                    }
                             ) {
                                 Box(Modifier.width(2.dp).fillMaxHeight().background(if (isMe) Color.White.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.28f)))
                                 Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
@@ -404,7 +543,7 @@ private fun BubbleRow(
                             }
                         }
                         if (m.isAudio) VoiceBubble(m, isMe)
-                        else if (firstUrl(m.text) != null) LinkText(m.text, 16.sp, Color.White, lineHeight = 22.sp, linkColor = Color.White)
+                        else if (!selecting && firstUrl(m.text) != null) LinkText(m.text, 16.sp, Color.White, lineHeight = 22.sp, linkColor = Color.White)
                         else T(m.text, 16.sp, color = Color.White, lineHeight = 22.sp)
                     }
                 }
@@ -516,7 +655,7 @@ private fun VoiceBubble(m: Msg, isMe: Boolean) {
 }
 
 @Composable
-private fun Composer(person: ChatUser) {
+private fun Composer() {
     var text by remember { mutableStateOf("") }
     var recording by remember { mutableStateOf(false) }
     var secs by remember { mutableIntStateOf(0) }
@@ -636,65 +775,5 @@ private fun Composer(person: ChatUser) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun MsgSheet() {
-    val m = App.sheetMsg
-    var shown by remember { mutableStateOf<Msg?>(null) }
-    if (m != null) shown = m
-    val clip = LocalClipboardManager.current
-    AnimatedVisibility(m != null, enter = fadeIn(tween(180)), exit = fadeOut(tween(150))) {
-        val s = shown
-        if (s != null) {
-            val mine = s.uid == App.user?.id
-            val my = App.reactions.firstOrNull { it.messageId == s.id && it.uid == App.user?.id }?.emoji
-            val p = remember(s.id) { Animatable(0f) }
-            LaunchedEffect(s.id) { p.animateTo(1f, spring(0.78f, 420f)) }
-            Box(
-                Modifier.fillMaxSize().background(Color(0x8C000000)).pointerInput(Unit) { detectTapGestures { App.sheetMsg = null } },
-                contentAlignment = Alignment.BottomCenter
-            ) {
-                Column(
-                    Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 12.dp)
-                        .widthIn(max = 380.dp).fillMaxWidth()
-                        .graphicsLayer {
-                            translationY = (1f - p.value) * 50.dp.toPx()
-                            alpha = p.value.coerceIn(0f, 1f)
-                            scaleX = 0.96f + 0.04f * p.value; scaleY = scaleX
-                        }
-                        .clip(RoundedCornerShape(24.dp)).background(Panel2.copy(alpha = 0.96f))
-                        .border(1.dp, Hair, RoundedCornerShape(24.dp))
-                        .pointerInput(Unit) { detectTapGestures { } }
-                        .padding(10.dp)
-                ) {
-                    Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        QUICK.forEach { e ->
-                            Box(
-                                Modifier.size(46.dp).pressable(true, 0.8f) { App.sheetMsg = null; App.react(s.id, e) }
-                                    .clip(CircleShape).background(if (e == my) Color(0x38FFFFFF) else Color.Transparent),
-                                contentAlignment = Alignment.Center
-                            ) { T(e, 28.sp) }
-                        }
-                    }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(Hair))
-                    SheetAction(G.REPLY, "Reply") { App.sheetMsg = null; App.reply = s }
-                    if (!s.isAudio) SheetAction(G.COPY, "Copy") { clip.setText(AnnotatedString(s.text)); App.sheetMsg = null; App.toast("Copied") }
-                    if (mine) SheetAction(G.TRASH, "Delete for everyone") { App.sheetMsg = null; App.ask("Delete this message for everyone? It disappears from every chat and can't be undone.", "Delete", true) { App.deleteMessage(s) } }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SheetAction(g: G, label: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().pressable(true, 0.97f, onClick).padding(horizontal = 12.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Glyph(g, 21.dp, Color.White)
-        T(label, 16.sp, FontWeight.SemiBold)
     }
 }
