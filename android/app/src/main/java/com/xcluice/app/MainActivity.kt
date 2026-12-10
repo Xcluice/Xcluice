@@ -8,60 +8,50 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.xcluice.app.state.App
 import com.xcluice.app.ui.AuthScreen
 import com.xcluice.app.ui.ChatTab
-import com.xcluice.app.ui.PostSheet
 import com.xcluice.app.ui.ConfirmHost
-import com.xcluice.app.ui.StoryViewer
-import com.xcluice.app.ui.StoryComposer
 import com.xcluice.app.ui.EditProfileSheet
 import com.xcluice.app.ui.FeedTab
-import com.xcluice.app.ui.G
-import com.xcluice.app.ui.Glass
-import com.xcluice.app.ui.Glyph
-import com.xcluice.app.ui.Hair
 import com.xcluice.app.ui.Intro
-import com.xcluice.app.ui.Ink
-import com.xcluice.app.ui.Muted
 import com.xcluice.app.ui.OutExpo
+import com.xcluice.app.ui.PostSheet
 import com.xcluice.app.ui.PostViewer
 import com.xcluice.app.ui.ProfileTab
+import com.xcluice.app.ui.StoryComposer
+import com.xcluice.app.ui.StoryViewer
 import com.xcluice.app.ui.T
-import com.xcluice.app.ui.pressable
 
 class MainActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); App.foreground = true; App.onOpen() }
@@ -108,7 +98,7 @@ private fun Root() {
         }
         AnimatedContent(
             targetState = stage,
-            transitionSpec = { fadeIn(tween(500)) togetherWith fadeOut(tween(300)) },
+            transitionSpec = { (fadeIn(tween(420)) + scaleIn(tween(420, easing = OutExpo), 0.97f)) togetherWith fadeOut(tween(260)) },
             label = "stage"
         ) { s ->
             when (s) {
@@ -117,14 +107,18 @@ private fun Root() {
                 else -> MainShell()
             }
         }
-        if (App.updateRequired) androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().zIndex(50f)) { com.xcluice.app.ui.UpdateGate() }
+        AnimatedVisibility(
+            visible = App.updateRequired,
+            enter = fadeIn(tween(240)) + scaleIn(tween(300, easing = OutExpo), 0.95f),
+            exit = fadeOut(tween(180)) + scaleOut(tween(180), 0.96f),
+            modifier = Modifier.fillMaxSize().zIndex(50f)
+        ) {
+            com.xcluice.app.ui.UpdateGate()
+        }
         com.xcluice.app.ui.UpdateBanner(Modifier.align(Alignment.TopCenter).zIndex(40f))
         Toast()
     }
 }
-
-private fun Modifier.androidx_zIndex(z: Float) = this.then(Modifier.zIndex(z))
-private fun Modifier.androidx_alpha(a: Float) = this.then(Modifier.alpha(a))
 
 @Composable
 private fun MainShell() {
@@ -133,8 +127,19 @@ private fun MainShell() {
         if (App.tab !in visited) visited.add(App.tab)
         for (i in 0..2) {
             if (i !in visited) continue
-            val a by androidx.compose.animation.core.animateFloatAsState(if (App.tab == i) 1f else 0f, tween(220), label = "tab$i")
-            Box(Modifier.fillMaxSize().androidx_zIndex(if (App.tab == i) 0f else -1f).androidx_alpha(a)) {
+            val active = App.tab == i
+            val p by animateFloatAsState(if (active) 1f else 0f, tween(260, easing = OutExpo), label = "tab$i")
+            val shiftDir = if (i < App.tab) -1f else if (i > App.tab) 1f else 0f
+            Box(
+                Modifier.fillMaxSize()
+                    .zIndex(if (active) 0f else -1f)
+                    .graphicsLayer {
+                        alpha = p
+                        val sc = 0.97f + 0.03f * p
+                        scaleX = sc; scaleY = sc
+                        translationX = shiftDir * (1f - p) * 24.dp.toPx()
+                    }
+            ) {
                 when (i) { 0 -> FeedTab(); 1 -> ChatTab(); else -> ProfileTab() }
             }
         }
@@ -161,7 +166,11 @@ private fun ShellBar(modifier: Modifier) {
 private fun Toast() {
     val m = App.toastMsg
     Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 14.dp), contentAlignment = Alignment.TopCenter) {
-        AnimatedVisibility(m != null, enter = slideInVertically(tween(320, easing = OutExpo)) { -it * 2 } + fadeIn(), exit = slideOutVertically(tween(220)) { -it * 2 } + fadeOut()) {
+        AnimatedVisibility(
+            m != null,
+            enter = slideInVertically(tween(320, easing = OutExpo)) { -it * 2 } + fadeIn(tween(200)) + scaleIn(tween(260, easing = OutExpo), 0.92f),
+            exit = slideOutVertically(tween(220)) { -it * 2 } + fadeOut(tween(160))
+        ) {
             var last by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
             if (m != null) last = m
             Box(Modifier.clip(CircleShape).background(Color.White).padding(horizontal = 20.dp, vertical = 11.dp)) {

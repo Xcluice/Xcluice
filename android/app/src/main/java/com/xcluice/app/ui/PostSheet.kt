@@ -4,16 +4,19 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -118,14 +121,16 @@ private fun SheetBody() {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Pill(if (file == null) "Attach file" else fileName.take(22), G.IMAGE, { pickFile.launch("*/*") }, on = file != null)
                         Pill(if (linkOpen) "Remove link" else "Add link", G.LINK, { linkOpen = !linkOpen; if (!linkOpen) link = "" }, on = linkOpen)
-                        if (file != null) Pill("Clear", G.CLOSE, { file = null; fileName = ""; fileIsImage = false })
+                        AnimatedVisibility(file != null, enter = scaleIn(tween(180), 0.7f) + fadeIn(), exit = scaleOut(tween(130), 0.7f) + fadeOut()) {
+                            Pill("Clear", G.CLOSE, { file = null; fileName = ""; fileIsImage = false })
+                        }
                     }
                 }
-                AnimatedVisibility(linkOpen, enter = expandVertically(tween(240)) + fadeIn(), exit = shrinkVertically(tween(180)) + fadeOut()) {
+                AnimatedVisibility(linkOpen, enter = expandVertically(tween(240, easing = OutExpo)) + fadeIn(), exit = shrinkVertically(tween(180)) + fadeOut()) {
                     InputBox(link, { link = it }, "Paste a link  (example.com)", keyboard = KeyboardType.Uri)
                 }
 
-                AnimatedVisibility(canThumb, enter = expandVertically(tween(240)) + fadeIn(), exit = shrinkVertically(tween(180)) + fadeOut()) {
+                AnimatedVisibility(canThumb, enter = expandVertically(tween(240, easing = OutExpo)) + fadeIn(), exit = shrinkVertically(tween(180)) + fadeOut()) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         T("THUMBNAIL", 11.sp, FontWeight.Bold, Muted, spacing = 1.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -133,29 +138,39 @@ private fun SheetBody() {
                             Pill("Text", G.EDIT, { thumbMode = "text" }, on = thumbMode == "text")
                             Pill("URL", G.LINK, { thumbMode = "url" }, on = thumbMode == "url")
                         }
-                        if (thumbMode == "image") {
-                            val shown: Any? = thumbUri ?: (if (keepThumb) ed?.thumbUrl else null)
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Box(Modifier.width(120.dp).height(68.dp).clip(RoundedCornerShape(12.dp)).background(Panel), contentAlignment = Alignment.Center) {
-                                    if (shown != null) AsyncImage(shown, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                    else Glyph(G.IMAGE, 22.dp, Muted)
+                        AnimatedContent(
+                            targetState = thumbMode,
+                            transitionSpec = { (fadeIn(tween(200)) + slideInVertically(tween(220, easing = OutExpo)) { it / 6 }) togetherWith fadeOut(tween(130)) },
+                            label = "thumbMode"
+                        ) { mode ->
+                            when (mode) {
+                                "image" -> {
+                                    val shown: Any? = thumbUri ?: (if (keepThumb) ed?.thumbUrl else null)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Box(Modifier.width(120.dp).height(68.dp).clip(RoundedCornerShape(12.dp)).background(Panel), contentAlignment = Alignment.Center) {
+                                            if (shown != null) AsyncImage(shown, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                            else Glyph(G.IMAGE, 22.dp, Muted)
+                                        }
+                                        if (shown != null) {
+                                            Pill("Change", null, { pickThumb.launch("image/*") })
+                                            Pill("Remove", G.CLOSE, { thumbUri = null; keepThumb = false })
+                                        } else Pill("Choose cover image", G.IMAGE, { pickThumb.launch("image/*") })
+                                    }
                                 }
-                                if (shown != null) {
-                                    Pill("Change", null, { pickThumb.launch("image/*") })
-                                    Pill("Remove", G.CLOSE, { thumbUri = null; keepThumb = false })
-                                } else Pill("Choose cover image", G.IMAGE, { pickThumb.launch("image/*") })
-                            }
-                        } else if (thumbMode == "url") {
-                            InputBox(thumbLinkIn, { thumbLinkIn = it }, "Image URL  (https://…/cover.jpg)", keyboard = KeyboardType.Uri)
-                            val pv = normalizeLink(thumbLinkIn.trim())
-                            Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(12.dp)).background(Panel), contentAlignment = Alignment.Center) {
-                                if (pv != null) AsyncImage(pv, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                else Glyph(G.IMAGE, 24.dp, Muted)
-                            }
-                        } else {
-                            InputBox(thumbText, { thumbText = it }, "Text for the thumbnail card", maxLen = 90, minHeight = 48.dp)
-                            Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF171717)).padding(14.dp), contentAlignment = Alignment.Center) {
-                                T(thumbText.uppercase().ifBlank { "PREVIEW" }, 28.sp, FontWeight.Black, Color(0xFFF5F5F5), align = TextAlign.Center, maxLines = 3, spacing = 1.sp)
+                                "url" -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    InputBox(thumbLinkIn, { thumbLinkIn = it }, "Image URL  (https://…/cover.jpg)", keyboard = KeyboardType.Uri)
+                                    val pv = normalizeLink(thumbLinkIn.trim())
+                                    Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(12.dp)).background(Panel), contentAlignment = Alignment.Center) {
+                                        if (pv != null) AsyncImage(pv, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                        else Glyph(G.IMAGE, 24.dp, Muted)
+                                    }
+                                }
+                                else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    InputBox(thumbText, { thumbText = it }, "Text for the thumbnail card", maxLen = 90, minHeight = 48.dp)
+                                    Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF171717)).padding(14.dp), contentAlignment = Alignment.Center) {
+                                        T(thumbText.uppercase().ifBlank { "PREVIEW" }, 28.sp, FontWeight.Black, Color(0xFFF5F5F5), align = TextAlign.Center, maxLines = 3, spacing = 1.sp)
+                                    }
+                                }
                             }
                         }
                     }

@@ -82,19 +82,30 @@ data class Msg(
         get() = text.removePrefix("[AUDIO::").removeSuffix("]").substringBefore("#d=")
     val audioDur: Int
         get() = text.substringAfter("#d=", "").removeSuffix("]").toIntOrNull() ?: 0
-    val isImage: Boolean get() = text.startsWith("[IMG::") && text.indexOf(']') > 6
+    val isImage: Boolean get() = (text.startsWith("[IMG::") || text.startsWith("[GIF::")) && text.indexOf(']') > 6
     val imageUrl: String
         get() = if (isImage) text.substring(6, text.indexOf(']')) else ""
     val imageCaption: String
         get() = if (isImage) text.substring(text.indexOf(']') + 1).trim() else ""
+    val isGif: Boolean
+        get() = isImage && (text.startsWith("[GIF::") || imageUrl.substringBefore('?').lowercase().let { it.endsWith(".gif") || it.contains("chat_gif_") })
+    val isSticker: Boolean
+        get() = isImage && imageUrl.substringBefore('?').lowercase().contains("chat_stk_")
     val preview: String get() = formatMsgBody(text)
 }
 
 fun formatMsgBody(raw: String): String = when {
     raw.startsWith("[AUDIO::") -> "🎤 Voice message"
-    raw.startsWith("[IMG::") && raw.indexOf(']') > 6 -> {
+    (raw.startsWith("[IMG::") || raw.startsWith("[GIF::")) && raw.indexOf(']') > 6 -> {
+        val url = raw.substring(6, raw.indexOf(']')).substringBefore('?').lowercase()
         val cap = raw.substring(raw.indexOf(']') + 1).trim()
-        if (cap.isNotBlank()) "📷 $cap" else "📷 Photo"
+        when {
+            raw.startsWith("[GIF::") || url.endsWith(".gif") || url.contains("chat_gif_") ->
+                if (cap.isNotBlank()) "🎞️ $cap" else "🎞️ GIF"
+            url.contains("chat_stk_") ->
+                if (cap.isNotBlank()) "✨ $cap" else "✨ Sticker"
+            else -> if (cap.isNotBlank()) "📷 $cap" else "📷 Photo"
+        }
     }
     else -> raw
 }

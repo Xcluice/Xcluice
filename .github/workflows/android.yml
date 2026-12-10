@@ -38,8 +38,8 @@ jobs:
           tag_name: android-build-${{ github.run_number }}
           name: Xcluice app build ${{ github.run_number }}
           body: |
-            - Proper two-way chat blocking: hides post-block messages, active status, typing, stories, and push notifications, and blocks messaging both ways
-            - WhatsApp-style image sharing in chat: pick multiple photos or shoot with camera, preview & add captions, view full-screen with pinch-to-zoom, save to gallery, and share
+            - Gboard GIF, sticker & clipboard image support in chat with full animation playback (Android 8.0+ compatible), GIF badge, transparent stickers, and gallery save/share
+            - Smoother animations across the app: directional tab transitions, rolling like/stat/selection counters, smooth list reordering, animated story crossfades & swipe-down dismiss, animated camera/search/follow/composer controls, and scroll-to-bottom pill
           files: |
             Xcluice.apk
       - name: Collect errors

@@ -1,14 +1,25 @@
 package com.xcluice.app.ui
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -17,57 +28,47 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItems
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.xcluice.app.data.Api
 import com.xcluice.app.data.Post
 import com.xcluice.app.data.Who
-import com.xcluice.app.data.agoShort
-import com.xcluice.app.data.isImageUrl
 import com.xcluice.app.data.hostOf
 import com.xcluice.app.data.normalizeLink
-import androidx.compose.ui.graphics.graphicsLayer
 import com.xcluice.app.state.App
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItems
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
-import android.content.Intent
 
 @Composable
 fun ProfileTab() {
@@ -181,8 +182,16 @@ private fun ProfileBody(who: Who, own: Boolean, onClose: (() -> Unit)?) {
                             BtnGhost("Add story", Modifier.weight(1f), G.PLUS) { addStory() }
                         } else {
                             if (App.user != null && id.isNotBlank()) {
-                                if (following) BtnGhost("Following", Modifier.weight(1f)) { App.toggleFollow(id) }
-                                else BtnWhite("Follow", Modifier.weight(1f)) { App.toggleFollow(id) }
+                                Box(Modifier.weight(1f)) {
+                                    AnimatedContent(
+                                        targetState = following,
+                                        transitionSpec = { (scaleIn(tween(180), 0.92f) + fadeIn(tween(160))) togetherWith (scaleOut(tween(130), 0.92f) + fadeOut(tween(130))) },
+                                        label = "followBtn"
+                                    ) { isF ->
+                                        if (isF) BtnGhost("Following", Modifier.fillMaxWidth()) { App.toggleFollow(id) }
+                                        else BtnWhite("Follow", Modifier.fillMaxWidth()) { App.toggleFollow(id) }
+                                    }
+                                }
                             }
                             if (chatUser != null && App.user != null) BtnGhost("Message", Modifier.weight(1f), G.CHAT) { App.profile = null; App.tab = 1; App.openThread(chatUser) }
                         }
@@ -223,7 +232,13 @@ private fun ProfileBody(who: Who, own: Boolean, onClose: (() -> Unit)?) {
 @Composable
 private fun Stat(n: String, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        T(n, 20.sp, FontWeight.Black)
+        AnimatedContent(
+            targetState = n,
+            transitionSpec = { (slideInVertically(tween(200)) { it / 2 } + fadeIn(tween(180))) togetherWith (slideOutVertically(tween(150)) { -it / 2 } + fadeOut(tween(130))) },
+            label = "stat_$label"
+        ) { v ->
+            T(v, 20.sp, FontWeight.Black)
+        }
         T(label, 12.sp, color = Muted)
     }
 }
@@ -261,6 +276,7 @@ fun EditProfileSheet() {
         var nw by remember { mutableStateOf("") }
         var cf by remember { mutableStateOf("") }
         val scope = rememberCoroutineScope()
+        val chevRot by animateFloatAsState(if (pwOpen) 270f else 180f, spring(0.7f, 420f), label = "chev")
         Box(Modifier.fillMaxSize().background(Color(0xF2000000)).pressable(false) {}) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -271,7 +287,9 @@ fun EditProfileSheet() {
                 Lbl("Username"); InputBox(username, { username = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '_' } }, "username", maxLen = 20)
                 Lbl("Bio  (${bio.length}/160)"); InputBox(bio, { bio = it }, "Tell people about you", singleLine = false, minHeight = 80.dp, maxLen = 160)
                 Lbl("Website"); InputBox(site, { site = it }, "example.com", maxLen = 100, keyboard = androidx.compose.ui.text.input.KeyboardType.Uri)
-                err?.let { T(it, 13.sp, FontWeight.SemiBold, Soft) }
+                AnimatedVisibility(err != null, enter = expandVertically(tween(200)) + fadeIn(), exit = shrinkVertically(tween(150)) + fadeOut()) {
+                    T(err ?: "", 13.sp, FontWeight.SemiBold, Soft)
+                }
                 BtnWhite(if (busy) "Saving\u2026" else "Save changes", Modifier.fillMaxWidth(), enabled = !busy) {
                     val n = name.trim(); val un = username.trim()
                     when {
@@ -288,16 +306,18 @@ fun EditProfileSheet() {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Hair))
                 Row(Modifier.fillMaxWidth().pressable(true, 0.97f) { pwOpen = !pwOpen }, verticalAlignment = Alignment.CenterVertically) {
                     T("Change password", 15.sp, FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Box(Modifier.graphicsLayerRot(if (pwOpen) 270f else 180f)) { Glyph(G.BACK, 18.dp, Muted) }
+                    Box(Modifier.graphicsLayer { rotationZ = chevRot }) { Glyph(G.BACK, 18.dp, Muted) }
                 }
-                AnimatedVisibility(pwOpen) {
+                AnimatedVisibility(pwOpen, enter = expandVertically(tween(240, easing = OutExpo)) + fadeIn(), exit = shrinkVertically(tween(180)) + fadeOut()) {
                     var pwErr by remember { mutableStateOf<String?>(null) }
                     var pwBusy by remember { mutableStateOf(false) }
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         InputBox(cur, { cur = it }, "Current password", password = true)
                         InputBox(nw, { nw = it }, "New password (min 6)", password = true)
                         InputBox(cf, { cf = it }, "Confirm new password", password = true)
-                        pwErr?.let { T(it, 13.sp, FontWeight.SemiBold, Soft) }
+                        AnimatedVisibility(pwErr != null, enter = expandVertically(tween(200)) + fadeIn(), exit = shrinkVertically(tween(150)) + fadeOut()) {
+                            T(pwErr ?: "", 13.sp, FontWeight.SemiBold, Soft)
+                        }
                         BtnGhost(if (pwBusy) "Updating\u2026" else "Update password", Modifier.fillMaxWidth()) {
                             when {
                                 cur.isEmpty() -> pwErr = "Enter your current password."
@@ -321,5 +341,3 @@ fun EditProfileSheet() {
 
 @Composable
 private fun Lbl(t: String) { T(t, 12.sp, FontWeight.SemiBold, Muted, spacing = 0.4.sp) }
-
-private fun Modifier.graphicsLayerRot(deg: Float): Modifier = this.then(Modifier.graphicsLayer { rotationZ = deg })

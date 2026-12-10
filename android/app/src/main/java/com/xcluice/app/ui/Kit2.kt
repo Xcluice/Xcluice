@@ -56,7 +56,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -134,7 +133,7 @@ fun InputBox(
 @Composable
 fun Pill(label: String?, g: G?, onClick: (() -> Unit)?, modifier: Modifier = Modifier, on: Boolean = false, tint: Color = Soft) {
     val bg by animateColorAsState(if (on) Color.White else Glass2, tween(200), label = "pill")
-    val fg = if (on) Color.Black else tint
+    val fg by animateColorAsState(if (on) Color.Black else tint, tween(200), label = "pillFg")
     val base = modifier.height(32.dp).clip(CircleShape).background(bg).border(1.dp, Hair, CircleShape)
     Row(
         (if (onClick != null) base.pressable(true, 0.9f, onClick) else base).padding(horizontal = 12.dp),
@@ -147,13 +146,15 @@ fun Pill(label: String?, g: G?, onClick: (() -> Unit)?, modifier: Modifier = Mod
 
 @Composable
 fun BtnWhite(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, g: G? = null, onClick: () -> Unit) {
+    val bg by animateColorAsState(if (enabled) Color.White else Glass, tween(180), label = "bwBg")
+    val fg by animateColorAsState(if (enabled) Color.Black else Muted, tween(180), label = "bwFg")
     Box(
-        modifier.height(48.dp).pressable(enabled, 0.94f, onClick).clip(CircleShape).background(if (enabled) Color.White else Glass),
+        modifier.height(48.dp).pressable(enabled, 0.94f, onClick).clip(CircleShape).background(bg),
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (g != null) Glyph(g, 18.dp, if (enabled) Color.Black else Muted)
-            T(label, 15.sp, FontWeight.Bold, if (enabled) Color.Black else Muted)
+            if (g != null) Glyph(g, 18.dp, fg)
+            T(label, 15.sp, FontWeight.Bold, fg)
         }
     }
 }
@@ -206,7 +207,6 @@ fun ConfirmHost() {
     }
 }
 
-
 @Composable
 fun UploadBanner() {
     val label = App.upLabel
@@ -235,7 +235,6 @@ fun UploadBanner() {
         }
     }
 }
-
 
 /** Full-screen overlays must swallow touches so they never reach the screen underneath. */
 fun Modifier.blockTouches(): Modifier = this.pointerInput(Unit) { detectTapGestures { } }

@@ -66,6 +66,35 @@ object Posting {
 
     fun mimeOf(uri: Uri): String = App.appCtx.contentResolver.getType(uri) ?: ""
 
+    fun isAnimatedBytes(bytes: ByteArray): Boolean {
+        if (bytes.size >= 6 &&
+            bytes[0] == 'G'.code.toByte() && bytes[1] == 'I'.code.toByte() && bytes[2] == 'F'.code.toByte() &&
+            bytes[3] == '8'.code.toByte()
+        ) return true
+        if (bytes.size >= 16 &&
+            bytes[0] == 'R'.code.toByte() && bytes[1] == 'I'.code.toByte() && bytes[2] == 'F'.code.toByte() && bytes[3] == 'F'.code.toByte() &&
+            bytes[8] == 'W'.code.toByte() && bytes[9] == 'E'.code.toByte() && bytes[10] == 'B'.code.toByte() && bytes[11] == 'P'.code.toByte()
+        ) {
+            val limit = minOf(bytes.size - 4, 256)
+            for (i in 12 until limit) {
+                if (bytes[i] == 'A'.code.toByte() && bytes[i + 1] == 'N'.code.toByte() &&
+                    bytes[i + 2] == 'I'.code.toByte() && bytes[i + 3] == 'M'.code.toByte()
+                ) return true
+            }
+        }
+        return false
+    }
+
+    fun isAnimatedUri(uri: Uri): Boolean {
+        val m = mimeOf(uri).lowercase()
+        if (m == "image/gif") return true
+        return runCatching {
+            val buf = ByteArray(256)
+            val n = App.appCtx.contentResolver.openInputStream(uri)?.use { it.read(buf) } ?: 0
+            n > 6 && isAnimatedBytes(buf.copyOf(n))
+        }.getOrDefault(false)
+    }
+
     private fun wrap(p: Paint, text: String, maxW: Float): List<String> {
         val lines = ArrayList<String>(); var line = ""
         for (w in text.split(Regex("\\s+")).filter { it.isNotEmpty() }) {
@@ -126,10 +155,11 @@ object Posting {
         return n
     }
 
-    /** Downscale + re-encode a picture. Returns null if it can't be decoded or isn't smaller. */
+    /** Downscale + re-encode a static picture. Skips animated GIFs/WebPs so animation frames are preserved. */
     fun compressImage(uri: Uri, maxSide: Int, quality: Int): Blob? {
-        val mime = mimeOf(uri)
+        val mime = mimeOf(uri).lowercase()
         if (mime !in listOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif")) return null
+        if (mime == "image/webp" && isAnimatedUri(uri)) return null
         return try {
             val cr = App.appCtx.contentResolver
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -146,7 +176,7 @@ object Posting {
                 val m = Matrix().apply { postScale(sc, sc); postRotate(deg) }
                 bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
             }
-            val alpha = mime == "image/png" && bmp.hasAlpha()
+            val alpha = (mime == "image/png" || mime == "image/webp") && bmp.hasAlpha()
             val out = ByteArrayOutputStream()
             bmp.compress(if (alpha) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, quality, out)
             val orig = sizeOf(uri)

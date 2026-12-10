@@ -1,19 +1,25 @@
 package com.xcluice.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +31,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -110,6 +117,7 @@ private fun ChatGate() {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChatList() {
     val me = App.user ?: return
@@ -163,9 +171,17 @@ private fun ChatList() {
                     Modifier.align(Alignment.CenterEnd).size(36.dp).pressable(true, 0.86f) { searchOpen = !searchOpen }
                         .clip(CircleShape).background(Glass),
                     contentAlignment = Alignment.Center
-                ) { Glyph(if (searchOpen) G.CLOSE else G.SEARCH, 19.dp, Color.White, sw = 2.3f) }
+                ) {
+                    AnimatedContent(
+                        targetState = searchOpen,
+                        transitionSpec = { (scaleIn(tween(180), 0.7f) + fadeIn(tween(160))) togetherWith (scaleOut(tween(130), 0.7f) + fadeOut(tween(130))) },
+                        label = "csearch"
+                    ) { open ->
+                        Glyph(if (open) G.CLOSE else G.SEARCH, 19.dp, Color.White, sw = 2.3f)
+                    }
+                }
             }
-            AnimatedVisibility(searchOpen, enter = expandVertically(tween(280)) + fadeIn(), exit = shrinkVertically(tween(220)) + fadeOut()) {
+            AnimatedVisibility(searchOpen, enter = expandVertically(tween(260, easing = OutExpo)) + fadeIn(), exit = shrinkVertically(tween(200)) + fadeOut()) {
                 Box(Modifier.fillMaxWidth().background(Ink.copy(alpha = 0.96f)).padding(horizontal = 14.dp, vertical = 10.dp)) {
                     BasicTextField(
                         value = q, onValueChange = { q = it }, singleLine = true,
@@ -185,7 +201,13 @@ private fun ChatList() {
                 }
             }
 
-            if (!searchOpen) StoryTray()
+            AnimatedVisibility(
+                visible = !searchOpen,
+                enter = expandVertically(tween(260, easing = OutExpo)) + fadeIn(tween(200)),
+                exit = shrinkVertically(tween(200)) + fadeOut(tween(160))
+            ) {
+                StoryTray()
+            }
             if (!App.chatUsersLoaded) {
                 val t = rememberInfiniteTransition(label = "sk")
                 val a by t.animateFloat(0.45f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "a")
@@ -201,19 +223,24 @@ private fun ChatList() {
                     }
                 }
             } else if (rows.isEmpty()) {
-                Box(Modifier.fillMaxWidth().padding(top = 64.dp), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.fillMaxWidth().padding(top = 64.dp).enter(0, 14.dp), contentAlignment = Alignment.TopCenter) {
                     T(if (q.isNotBlank()) "No results for “$q”" else "No one else here yet.", 14.sp, color = Muted)
                 }
             } else {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 130.dp)) {
-                    items(rows, key = { it.u.uid }) { r -> ChatRowView(r, rows.indexOf(r)) }
+                    items(rows, key = { it.u.uid }) { r ->
+                        ChatRowView(r, rows.indexOf(r), Modifier.animateItemPlacement(spring(0.82f, Spring.StiffnessMediumLow)))
+                    }
                 }
             }
         }
 
         // FAB
-        Box(
-            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 90.dp).enter(3)
+        AnimatedVisibility(
+            visible = !searchOpen,
+            enter = scaleIn(spring(0.62f, Spring.StiffnessMedium), 0.7f) + fadeIn(tween(180)),
+            exit = scaleOut(tween(140), 0.7f) + fadeOut(tween(140)),
+            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 90.dp)
         ) {
             Box(
                 Modifier.size(54.dp).pressable(true, 0.88f) { searchOpen = true }.clip(CircleShape).background(Color.White),
@@ -224,11 +251,11 @@ private fun ChatList() {
 }
 
 @Composable
-private fun ChatRowView(r: ChatRow, index: Int) {
+private fun ChatRowView(r: ChatRow, index: Int, modifier: Modifier = Modifier) {
     val u = r.u
     val isBlocked = u.uid in App.blocked
     Row(
-        Modifier.fillMaxWidth().enter(index.coerceAtMost(12), 18.dp)
+        modifier.fillMaxWidth().enter(index.coerceAtMost(12), 18.dp)
             .pressable(true, 0.97f) { App.openThread(u) }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -272,6 +299,8 @@ private fun ChatRowView(r: ChatRow, index: Int) {
                     val label = if (r.unread) "New Chat" else if (r.fromThem) "Received" else "Sent"
                     val mediaSuffix = when {
                         last.isAudio -> " · Voice"
+                        last.isGif -> " · GIF"
+                        last.isSticker -> " · Sticker"
                         last.isImage -> " · Photo"
                         else -> ""
                     }

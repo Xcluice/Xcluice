@@ -13,7 +13,8 @@ fun feedImage(ctx: android.content.Context, url: String): coil.request.ImageRequ
 }
 
 /**
- * Asks Supabase Storage for a right-sized copy of public images (avatars, thumbnails) instead of the full original.
+ * Asks Supabase Storage for a right-sized copy of static public images (avatars, thumbnails) instead of the full original.
+ * Skips GIFs and WebPs so animated GIFs/stickers keep all frames intact.
  * If the project doesn't support image transformations, the first failure turns this off and originals are used.
  */
 class SbResizeInterceptor : Interceptor {
@@ -21,7 +22,7 @@ class SbResizeInterceptor : Interceptor {
         val req = chain.request
         val url = req.data as? String
         val w = (chain.size.width as? Dimension.Pixels)?.px
-        if (!enabled || url == null || w == null || !url.startsWith(PUBLIC) || !isRaster(url)) return chain.proceed(req)
+        if (!enabled || url == null || w == null || !url.startsWith(PUBLIC) || !isStaticRaster(url)) return chain.proceed(req)
         val bucket = when {
             w <= 160 -> 160
             w <= 400 -> 400
@@ -35,9 +36,10 @@ class SbResizeInterceptor : Interceptor {
         return res
     }
 
-    private fun isRaster(u: String): Boolean {
+    private fun isStaticRaster(u: String): Boolean {
         val p = u.substringBefore('?').lowercase()
-        return p.endsWith(".jpg") || p.endsWith(".jpeg") || p.endsWith(".png") || p.endsWith(".webp")
+        if (p.contains("chat_gif_") || p.contains("chat_stk_")) return false
+        return p.endsWith(".jpg") || p.endsWith(".jpeg") || p.endsWith(".png")
     }
 
     companion object {

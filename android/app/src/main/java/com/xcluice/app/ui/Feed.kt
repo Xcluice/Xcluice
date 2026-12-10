@@ -1,15 +1,23 @@
 package com.xcluice.app.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -23,9 +31,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -34,17 +44,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +59,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -99,7 +107,7 @@ fun PostThumb(p: Post, modifier: Modifier = Modifier, small: Boolean = false) {
                 AsyncImage(req, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
             p.fileUrl.isBlank() -> Box(Modifier.fillMaxSize().padding(if (small) 8.dp else 20.dp), contentAlignment = Alignment.Center) {
-                T(p.headline, if (small) 11.sp else 15.sp, FontWeight.Medium, Soft, maxLines = if (small) 4 else 4, align = TextAlign.Center, lineHeight = if (small) 14.sp else 21.sp)
+                T(p.headline, if (small) 11.sp else 15.sp, FontWeight.Medium, Soft, maxLines = 4, align = TextAlign.Center, lineHeight = if (small) 14.sp else 21.sp)
             }
             isLinkUrl(p.fileUrl) -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Glyph(G.LINK, if (small) 22.dp else 40.dp, Color.White.copy(alpha = 0.7f))
@@ -112,6 +120,7 @@ fun PostThumb(p: Post, modifier: Modifier = Modifier, small: Boolean = false) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FeedTab() {
     val list = App.visiblePosts()
@@ -137,10 +146,16 @@ fun FeedTab() {
                     Spacer(Modifier.size(10.dp))
                     T("Xcluice", 22.sp, FontWeight.Black, modifier = Modifier.weight(1f), spacing = (-0.5).sp)
                     Box(Modifier.size(36.dp).pressable(true, 0.86f) { searchOpen = !searchOpen; if (!searchOpen) App.search = "" }.clip(CircleShape).background(Glass), contentAlignment = Alignment.Center) {
-                        Glyph(if (searchOpen) G.CLOSE else G.SEARCH, 18.dp, Color.White)
+                        AnimatedContent(
+                            targetState = searchOpen,
+                            transitionSpec = { (scaleIn(tween(180), 0.7f) + fadeIn(tween(160))) togetherWith (scaleOut(tween(130), 0.7f) + fadeOut(tween(130))) },
+                            label = "fsearch"
+                        ) { open ->
+                            Glyph(if (open) G.CLOSE else G.SEARCH, 18.dp, Color.White)
+                        }
                     }
                 }
-                AnimatedVisibility(searchOpen, enter = expandVertically(tween(260)) + fadeIn(), exit = shrinkVertically(tween(200)) + fadeOut()) {
+                AnimatedVisibility(searchOpen, enter = expandVertically(tween(260, easing = OutExpo)) + fadeIn(), exit = shrinkVertically(tween(200)) + fadeOut()) {
                     Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)) { InputBox(App.search, { App.search = it }, "Search posts", minHeight = 44.dp) }
                 }
             }
@@ -150,7 +165,7 @@ fun FeedTab() {
                         repeat(4) { SkeletonCard(it) }
                     }
                 } else if (list.isEmpty()) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp).enter(0, 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         val err = App.postsError
                         if (err != null && App.search.isBlank()) {
                             T(err, 17.sp, FontWeight.Bold, align = TextAlign.Center)
@@ -160,18 +175,23 @@ fun FeedTab() {
                     }
                 } else {
                     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 130.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        App.postsError?.let { e -> item { Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Glass).padding(12.dp)) { T("$e \u00B7 showing saved posts. Swipe down to retry.", 13.sp, color = Soft) } } }
-                        itemsIndexed(list, key = { _, p -> p.id }) { i, p -> PostCard(p, i) }
-                        if (App.postsMore && App.search.isBlank()) item { Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { Spinner(24.dp) } }
+                        App.postsError?.let { e -> item(key = "err") { Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Glass).padding(12.dp)) { T("$e \u00B7 showing saved posts. Swipe down to retry.", 13.sp, color = Soft) } } }
+                        itemsIndexed(list, key = { _, p -> p.id }) { i, p ->
+                            PostCard(p, i, Modifier.animateItemPlacement(spring(0.82f, Spring.StiffnessMediumLow)))
+                        }
+                        if (App.postsMore && App.search.isBlank()) item(key = "more") { Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { Spinner(24.dp) } }
                     }
                 }
             }
         }
-        if (App.user != null) {
-            Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 90.dp).enter(3)) {
-                Box(Modifier.size(56.dp).pressable(true, 0.86f) { App.composing = true }.clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-                    Glyph(G.PLUS, 28.dp, Color.Black, sw = 2.8f)
-                }
+        AnimatedVisibility(
+            visible = App.user != null && !searchOpen,
+            enter = scaleIn(spring(0.62f, Spring.StiffnessMedium), 0.7f) + fadeIn(tween(180)),
+            exit = scaleOut(tween(140), 0.7f) + fadeOut(tween(140)),
+            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 90.dp)
+        ) {
+            Box(Modifier.size(56.dp).pressable(true, 0.86f) { App.composing = true }.clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+                Glyph(G.PLUS, 28.dp, Color.Black, sw = 2.8f)
             }
         }
     }
@@ -184,13 +204,15 @@ private fun nearEnd(state: LazyListState) = derivedStateOf {
 }
 
 @Composable
-private fun PostCard(p: Post, index: Int) {
+private fun PostCard(p: Post, index: Int, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val liked = p.id in App.liked
     val heart = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
+    val likeBg by animateColorAsState(if (liked) Color.White else Glass2, tween(200), label = "lbg")
+    val likeFg by animateColorAsState(if (liked) Color.Black else Soft, tween(200), label = "lfg")
     Column(
-        Modifier.fillMaxWidth().enter(index.coerceAtMost(6), 40.dp)
+        modifier.fillMaxWidth().enter(index.coerceAtMost(6), 34.dp)
             .clip(RoundedCornerShape(22.dp)).background(Glass2).border(1.dp, Hair, RoundedCornerShape(22.dp))
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).pressable(true, 0.98f) { App.open(p, ctx) }) {
@@ -219,10 +241,29 @@ private fun PostCard(p: Post, index: Int) {
             }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill(num(p.likes), G.HEART, {
-                App.toggleLike(p)
-                if (App.user != null) scope.launch { heart.snapTo(0.4f); heart.animateTo(1f, spring(0.3f, Spring.StiffnessMedium)) }
-            }, on = liked, modifier = Modifier.graphicsLayer { scaleX = heart.value; scaleY = heart.value })
+            Row(
+                Modifier.height(32.dp).graphicsLayer { scaleX = heart.value; scaleY = heart.value }
+                    .clip(CircleShape).background(likeBg).border(1.dp, Hair, CircleShape)
+                    .pressable(true, 0.9f) {
+                        App.toggleLike(p)
+                        if (App.user != null) scope.launch { heart.snapTo(0.45f); heart.animateTo(1f, spring(0.32f, Spring.StiffnessMedium)) }
+                    }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Glyph(G.HEART, 15.dp, likeFg, filled = liked, sw = 2.2f)
+                AnimatedContent(
+                    targetState = p.likes,
+                    transitionSpec = {
+                        val up = targetState > initialState
+                        (slideInVertically(tween(200)) { if (up) it else -it } + fadeIn(tween(180))) togetherWith
+                            (slideOutVertically(tween(160)) { if (up) -it else it } + fadeOut(tween(140)))
+                    },
+                    label = "lc"
+                ) { cnt ->
+                    T(num(cnt), 12.sp, FontWeight.SemiBold, likeFg, maxLines = 1)
+                }
+            }
             if (p.hasRealFile) Pill("Download", G.DOWNLOAD, { openUrl(ctx, p.downloadLink ?: p.fileDownloadUrl) })
             if (App.canEdit(p)) Pill("Edit", G.EDIT, { App.editing = p })
             if (App.isAdmin()) Pill(if (p.pinned) "Unpin" else "Pin", G.PIN, { App.togglePin(p) })
@@ -230,7 +271,6 @@ private fun PostCard(p: Post, index: Int) {
         }
     }
 }
-
 
 @Composable
 private fun SkeletonCard(index: Int) {

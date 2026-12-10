@@ -6,16 +6,21 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -42,10 +47,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -67,6 +72,7 @@ import com.xcluice.app.data.Who
 import com.xcluice.app.data.agoShort
 import com.xcluice.app.state.App
 import com.xcluice.app.state.Posting
+import kotlinx.coroutines.launch
 
 /** Returns a function that opens the system photo/video picker and starts the story composer. */
 @Composable
@@ -142,7 +148,15 @@ fun StoryViewer() {
         if (list.isEmpty()) { LaunchedEffect(uid) { nextUser() }; return@AnimatedVisibility }
         val idx = App.storyI.coerceIn(0, list.size - 1)
         val s = list[idx]
-        key(s.id) { StoryPage(uid, list, idx, s) }
+        AnimatedContent(
+            targetState = s.id,
+            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(130)) },
+            label = "storyPage"
+        ) { targetId ->
+            val targetStory = list.firstOrNull { it.id == targetId } ?: s
+            val targetIdx = list.indexOfFirst { it.id == targetId }.coerceAtLeast(0)
+            StoryPage(uid, list, targetIdx, targetStory)
+        }
     }
 }
 
@@ -158,10 +172,12 @@ private fun prev() { if (App.storyI > 0) App.storyI-- else if (App.storyU > 0) {
 private fun StoryPage(uid: String, list: List<Story>, idx: Int, s: Story) {
     val me = App.user
     val pr = App.resolve(Who("", "", null, uid))
+    val scope = rememberCoroutineScope()
     var paused by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var vv by remember { mutableStateOf<VideoView?>(null) }
+    val dragY = remember { Animatable(0f) }
     val isVideo = s.kind == "video"
     LaunchedEffect(s.id) { App.markSeen(s.id) }
     LaunchedEffect(paused, vv) {
@@ -189,17 +205,37 @@ private fun StoryPage(uid: String, list: List<Story>, idx: Int, s: Story) {
         }
     }
 
+    val dragFrac = (dragY.value / 420f).coerceIn(0f, 1f)
     Box(
-        Modifier.fillMaxSize().background(Color.Black)
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 1f - dragFrac * 0.5f))
             .pointerInput(Unit) {
-                var drag = 0f
-                detectVerticalDragGestures(onDragStart = { drag = 0f }, onDragEnd = { if (drag > 160f) App.closeStories() }, onVerticalDrag = { _, d -> drag += d })
+                detectVerticalDragGestures(
+                    onDragStart = { paused = true },
+                    onDragEnd = {
+                        paused = false
+                        if (dragY.value > 160f) App.closeStories()
+                        else scope.launch { dragY.animateTo(0f, spring(0.7f, Spring.StiffnessMedium)) }
+                    },
+                    onDragCancel = {
+                        paused = false
+                        scope.launch { dragY.animateTo(0f, spring(0.7f, Spring.StiffnessMedium)) }
+                    },
+                    onVerticalDrag = { _, d ->
+                        val nextY = (dragY.value + d).coerceAtLeast(0f)
+                        scope.launch { dragY.snapTo(nextY) }
+                    }
+                )
             }
             .pointerInput(s.id) {
                 detectTapGestures(
                     onPress = { paused = true; tryAwaitRelease(); paused = false },
                     onTap = { o -> if (o.x < size.width * 0.34f) prev() else next(list.size) }
                 )
+            }
+            .graphicsLayer {
+                translationY = dragY.value
+                val sc = 1f - dragFrac * 0.1f
+                scaleX = sc; scaleY = sc
             }
     ) {
         if (isVideo) {
@@ -267,7 +303,7 @@ fun StoryComposer() {
     var last by remember { mutableStateOf<Uri?>(null) }
     if (u != null) last = u
     BackHandler(u != null) { App.storyDraft = null }
-    AnimatedVisibility(u != null, enter = fadeIn(tween(200)) + scaleIn(tween(300, easing = OutExpo), 0.94f), exit = fadeOut(tween(150))) {
+    AnimatedVisibility(u != null, enter = fadeIn(tween(200)) + scaleIn(tween(300, easing = OutExpo), 0.94f), exit = fadeOut(tween(150)) + scaleOut(tween(150), 0.96f)) {
         val uri = last ?: return@AnimatedVisibility
         var caption by remember(uri) { mutableStateOf("") }
         var busy by remember(uri) { mutableStateOf(false) }
