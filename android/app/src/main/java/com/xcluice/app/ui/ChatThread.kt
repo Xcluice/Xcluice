@@ -2,10 +2,8 @@ package com.xcluice.app.ui
 
 import android.Manifest
 import android.content.ContentValues
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -13,9 +11,10 @@ import android.provider.MediaStore
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
+import android.util.TypedValue
 import android.view.Gravity
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputConnection
+import android.view.ViewGroup
+import android.webkit.MimeTypeMap
 import android.widget.EditText
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -28,21 +27,16 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -81,7 +75,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -89,7 +82,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -121,8 +113,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
-import androidx.core.view.inputmethod.EditorInfoCompat
-import androidx.core.view.inputmethod.InputConnectionCompat
 import coil.compose.AsyncImage
 import com.xcluice.app.data.Api
 import com.xcluice.app.data.ChatUser
@@ -248,7 +238,7 @@ fun ChatThread(person: ChatUser) {
             }
             AnimatedVisibility(
                 visible = selectedMsgs.size == 1 && selectedMsgs.first().id > 0 && !isBlockedByMe && !isBlockedByThem,
-                enter = expandVertically(tween(220, easing = OutExpo)) + fadeIn(tween(180)),
+                enter = expandVertically(tween(200)) + fadeIn(tween(180)),
                 exit = shrinkVertically(tween(160)) + fadeOut(tween(140))
             ) {
                 val target = selectedMsgs.firstOrNull()
@@ -261,9 +251,9 @@ fun ChatThread(person: ChatUser) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        QUICK.forEachIndexed { idx, e ->
+                        QUICK.forEach { e ->
                             Box(
-                                Modifier.size(44.dp).popInDelay(idx * 28L).pressable(true, 0.82f) {
+                                Modifier.size(44.dp).pressable(true, 0.82f) {
                                     App.react(target.id, e)
                                     selectedIds = emptySet()
                                 }.clip(CircleShape).background(if (e == myEmoji) Color(0x380FADFF) else Glass),
@@ -281,37 +271,23 @@ fun ChatThread(person: ChatUser) {
                 onOpenImage = { viewingImage = it },
                 modifier = Modifier.weight(1f)
             )
-            val footerState = when {
-                isBlockedByMe -> 1
-                isBlockedByThem -> 2
-                else -> 0
-            }
-            AnimatedContent(
-                targetState = footerState,
-                transitionSpec = { (fadeIn(tween(200)) + slideInVertically(tween(240, easing = OutExpo)) { it / 3 }) togetherWith fadeOut(tween(140)) },
-                label = "footer"
-            ) { st ->
-                when (st) {
-                    1 -> Row(
-                        Modifier.fillMaxWidth().background(Ink).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        T("You blocked ${person.name}", 14.sp, color = Muted, modifier = Modifier.weight(1f))
-                        Box(Modifier.pressable(true, 0.92f) { App.unblockContact(person.uid, person.name) }.clip(CircleShape).background(Color.White).padding(horizontal = 16.dp, vertical = 9.dp)) {
-                            T("Unblock", 13.sp, FontWeight.Bold, Color.Black)
-                        }
+            when {
+                isBlockedByMe -> Row(
+                    Modifier.fillMaxWidth().background(Ink).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    T("You blocked ${person.name}", 14.sp, color = Muted, modifier = Modifier.weight(1f))
+                    Box(Modifier.pressable(true, 0.92f) { App.unblockContact(person.uid, person.name) }.clip(CircleShape).background(Color.White).padding(horizontal = 16.dp, vertical = 9.dp)) {
+                        T("Unblock", 13.sp, FontWeight.Bold, Color.Black)
                     }
-                    2 -> Row(
-                        Modifier.fillMaxWidth().background(Ink).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        T("You can't message ${person.name}", 14.sp, color = Muted, align = TextAlign.Center)
-                    }
-                    else -> Composer(
-                        onPickImages = { uris -> if (uris.isNotEmpty()) draftImages = uris },
-                        onReceiveKeyboardMedia = { file, mime -> App.sendKeyboardMedia(file, mime) }
-                    )
                 }
+                isBlockedByThem -> Row(
+                    Modifier.fillMaxWidth().background(Ink).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+                ) {
+                    T("You can't message ${person.name}", 14.sp, color = Muted, align = TextAlign.Center)
+                }
+                else -> Composer(onPickImages = { uris -> if (uris.isNotEmpty()) draftImages = uris })
             }
         }
 
@@ -333,7 +309,7 @@ fun ChatThread(person: ChatUser) {
             )
         }
 
-        // WhatsApp-style full-screen pinch-to-zoom image / GIF viewer
+        // WhatsApp-style full-screen pinch-to-zoom image viewer
         AnimatedVisibility(
             visible = viewingImage != null,
             enter = fadeIn(tween(180)) + scaleIn(tween(240, easing = OutExpo), 0.94f),
@@ -371,26 +347,14 @@ private fun SelectionHeader(selected: List<Msg>, meId: String, onClear: () -> Un
             contentAlignment = Alignment.Center
         ) { Glyph(G.CLOSE, 18.dp, Color.White, sw = 2.4f) }
         Spacer(Modifier.width(4.dp))
-        Box(Modifier.weight(1f)) {
-            AnimatedContent(
-                targetState = selected.size,
-                transitionSpec = {
-                    val up = targetState > initialState
-                    (slideInVertically(tween(180)) { if (up) it else -it } + fadeIn(tween(150))) togetherWith
-                        (slideOutVertically(tween(140)) { if (up) -it else it } + fadeOut(tween(120)))
-                },
-                label = "selCnt"
-            ) { n ->
-                T("$n", 18.sp, FontWeight.Bold, Color.White)
-            }
-        }
-        AnimatedVisibility(single != null, enter = scaleIn(tween(180), 0.7f) + fadeIn(), exit = scaleOut(tween(120), 0.7f) + fadeOut()) {
+        T("${selected.size}", 18.sp, FontWeight.Bold, Color.White, modifier = Modifier.weight(1f))
+        if (single != null) {
             Box(
-                Modifier.size(38.dp).pressable(true, 0.86f) { single?.let { App.reply = it }; onClear() }.clip(CircleShape).background(Glass),
+                Modifier.size(38.dp).pressable(true, 0.86f) { App.reply = single; onClear() }.clip(CircleShape).background(Glass),
                 contentAlignment = Alignment.Center
             ) { Glyph(G.REPLY, 19.dp, Color.White) }
         }
-        AnimatedVisibility(copyable.isNotEmpty(), enter = scaleIn(tween(180), 0.7f) + fadeIn(), exit = scaleOut(tween(120), 0.7f) + fadeOut()) {
+        if (copyable.isNotEmpty()) {
             Box(
                 Modifier.size(38.dp).pressable(true, 0.86f) {
                     val out = if (copyable.size == 1) copyable.first().second
@@ -402,7 +366,7 @@ private fun SelectionHeader(selected: List<Msg>, meId: String, onClear: () -> Un
                 contentAlignment = Alignment.Center
             ) { Glyph(G.COPY, 19.dp, Color.White) }
         }
-        AnimatedVisibility(allMine, enter = scaleIn(tween(180), 0.7f) + fadeIn(), exit = scaleOut(tween(120), 0.7f) + fadeOut()) {
+        if (allMine) {
             Box(
                 Modifier.size(38.dp).pressable(true, 0.86f) {
                     val count = selected.size
@@ -426,13 +390,6 @@ private fun ThreadHeader(person: ChatUser) {
     val age = if (!isBlk && u?.lastActive != null) System.currentTimeMillis() - parseMs(u.lastActive) else Long.MAX_VALUE
     val typing = !isBlk && System.currentTimeMillis() - (App.typingFrom[person.uid] ?: 0L) < 3200L
     val active = !isBlk && age < 60_000
-    val statusKey = when {
-        person.uid in App.blocked -> "blk"
-        typing -> "typ"
-        active -> "act"
-        age < 86_400_000L -> "ago:${com.xcluice.app.data.agoShort(parseMs(u?.lastActive))}"
-        else -> ""
-    }
 
     Row(
         Modifier.fillMaxWidth().background(Ink.copy(alpha = 0.96f)).statusBarsPadding()
@@ -461,19 +418,12 @@ private fun ThreadHeader(person: ChatUser) {
                 T(person.name, 17.sp, FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f, fill = false), spacing = (-0.1).sp)
                 if (App.isVerified(person.uid, person.email)) Tick(14.dp)
             }
-            Box(Modifier.height(16.dp), contentAlignment = Alignment.CenterStart) {
-                AnimatedContent(
-                    targetState = statusKey,
-                    transitionSpec = { (slideInVertically(tween(200)) { it / 2 } + fadeIn(tween(180))) togetherWith (slideOutVertically(tween(150)) { -it / 2 } + fadeOut(tween(140))) },
-                    label = "status"
-                ) { st ->
-                    when {
-                        st == "blk" -> T("Blocked", 12.sp, color = Muted)
-                        st == "typ" -> TypingDots()
-                        st == "act" -> T("Active now", 12.sp, color = Green)
-                        st.startsWith("ago:") -> T("Active ${st.removePrefix("ago:")} ago", 12.sp, color = Muted)
-                        else -> Spacer(Modifier.height(1.dp))
-                    }
+            Box(Modifier.height(16.dp)) {
+                when {
+                    person.uid in App.blocked -> T("Blocked", 12.sp, color = Muted)
+                    typing -> TypingDots()
+                    active -> T("Active now", 12.sp, color = Green)
+                    age < 86_400_000L -> T("Active ${com.xcluice.app.data.agoShort(parseMs(u?.lastActive))} ago", 12.sp, color = Muted)
                 }
             }
         }
@@ -518,14 +468,6 @@ private fun ThreadMessages(
     var prevSize by remember { mutableIntStateOf(0) }
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
 
-    val showJumpDown by remember {
-        derivedStateOf {
-            val li = state.layoutInfo
-            val lastVisible = li.visibleItemsInfo.lastOrNull()?.index ?: 0
-            li.totalItemsCount > 4 && lastVisible < li.totalItemsCount - 3
-        }
-    }
-
     LaunchedEffect(items.size) {
         if (items.isNotEmpty()) {
             val lastVisible = state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -560,59 +502,39 @@ private fun ThreadMessages(
         return
     }
 
-    Box(modifier.fillMaxWidth()) {
-        LazyColumn(Modifier.fillMaxSize(), state = state) {
-            itemsIndexed(items, key = { _, it -> it.key }) { _, it ->
-                when (it) {
-                    is TItem.Day -> Box(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {
-                        Box(Modifier.clip(CircleShape).background(Glass).padding(horizontal = 12.dp, vertical = 4.dp)) {
-                            T(it.label, 12.sp, FontWeight.SemiBold, Muted)
-                        }
+    LazyColumn(modifier.fillMaxWidth(), state = state) {
+        itemsIndexed(items, key = { _, it -> it.key }) { _, it ->
+            when (it) {
+                is TItem.Day -> Box(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.clip(CircleShape).background(Glass).padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        T(it.label, 12.sp, FontWeight.SemiBold, Muted)
                     }
-                    is TItem.Head -> Row(
-                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 3.dp),
-                        horizontalArrangement = if (it.isMe) Arrangement.End else Arrangement.Start
-                    ) {
-                        if (!it.isMe) {
-                            T(it.m.name.uppercase(), 11.5f.sp, FontWeight.ExtraBold, Color(0xFF0FADFF), spacing = 0.6.sp)
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        T(fmtClock(it.m.createdMs), 11.sp, color = Color(0xFF6B6B70))
+                }
+                is TItem.Head -> Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 3.dp),
+                    horizontalArrangement = if (it.isMe) Arrangement.End else Arrangement.Start
+                ) {
+                    if (!it.isMe) {
+                        T(it.m.name.uppercase(), 11.5f.sp, FontWeight.ExtraBold, Color(0xFF0FADFF), spacing = 0.6.sp)
+                        Spacer(Modifier.width(8.dp))
                     }
-                    is TItem.Bubble -> BubbleRow(
-                        m = it.m,
-                        isMe = it.isMe,
-                        byId = byId,
-                        rs = rxBy[it.m.id].orEmpty(),
-                        me = App.user?.id ?: "",
-                        selected = it.m.id in selectedIds,
-                        selecting = selecting,
-                        onToggleSelect = { onToggleSelect(it.m.id) },
-                        onOpenImage = { onOpenImage(it.m) },
-                        onJump = { jumpTo(it) }
-                    )
+                    T(fmtClock(it.m.createdMs), 11.sp, color = Color(0xFF6B6B70))
                 }
-            }
-            item(key = "pad") { Spacer(Modifier.height(10.dp)) }
-        }
-
-        AnimatedVisibility(
-            visible = showJumpDown,
-            enter = scaleIn(spring(0.65f, Spring.StiffnessMedium), 0.7f) + fadeIn(tween(160)) + slideInVertically(tween(200)) { it / 2 },
-            exit = scaleOut(tween(130), 0.7f) + fadeOut(tween(130)) + slideOutVertically(tween(140)) { it / 2 },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 12.dp)
-        ) {
-            Box(
-                Modifier.size(38.dp).pressable(true, 0.86f) {
-                    scope.launch { if (items.isNotEmpty()) state.animateScrollToItem(items.lastIndex) }
-                }.clip(CircleShape).background(Panel2).border(1.dp, Hair, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(Modifier.graphicsLayer { rotationZ = -90f }) {
-                    Glyph(G.BACK, 18.dp, Color.White, sw = 2.4f)
-                }
+                is TItem.Bubble -> BubbleRow(
+                    m = it.m,
+                    isMe = it.isMe,
+                    byId = byId,
+                    rs = rxBy[it.m.id].orEmpty(),
+                    me = App.user?.id ?: "",
+                    selected = it.m.id in selectedIds,
+                    selecting = selecting,
+                    onToggleSelect = { onToggleSelect(it.m.id) },
+                    onOpenImage = { onOpenImage(it.m) },
+                    onJump = { jumpTo(it) }
+                )
             }
         }
+        item(key = "pad") { Spacer(Modifier.height(10.dp)) }
     }
 }
 
@@ -670,20 +592,13 @@ private fun BubbleRow(
         Column(horizontalAlignment = if (isMe) Alignment.End else Alignment.Start) {
             Box(Modifier.widthIn(max = maxW)) {
                 val shape = RoundedCornerShape(20.dp, 20.dp, if (isMe) 6.dp else 20.dp, if (isMe) 20.dp else 6.dp)
-                val transparentBubble = m.isSticker && m.replyTo == null && m.imageCaption.isBlank()
                 Box(
                     Modifier
                         .clip(shape)
-                        .then(
-                            when {
-                                transparentBubble -> Modifier.background(Color.Transparent)
-                                isMe -> Modifier.background(Brush.linearGradient(listOf(Color(0xFF0FADFF), Color(0xFF00C7C0)), Offset.Zero, Offset.Infinite))
-                                else -> Modifier.background(Glass)
-                            }
-                        )
+                        .then(if (isMe) Modifier.background(Brush.linearGradient(listOf(Color(0xFF0FADFF), Color(0xFF00C7C0)), androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset.Infinite)) else Modifier.background(Glass))
                         .drawBehind { drawRect(flash) }
                         .alpha05(m.temp && !m.isImage)
-                        .padding(when { transparentBubble -> PaddingValues(0.dp); m.isImage -> PaddingForImage; m.isAudio -> PaddingForAudio; else -> PaddingForText })
+                        .padding(when { m.isImage -> PaddingForImage; m.isAudio -> PaddingForAudio; else -> PaddingForText })
                 ) {
                     Column {
                         val ro = m.replyTo
@@ -750,34 +665,22 @@ private fun BubbleRow(
 private fun ImageBubble(m: Msg, selecting: Boolean) {
     val ctx = LocalContext.current
     val src: Any = remember(m.imageUrl) { if (m.imageUrl.startsWith("/")) File(m.imageUrl) else m.imageUrl }
-    val isGif = m.isGif
-    val isSticker = m.isSticker
-    val model = remember(src, isGif) {
-        coil.request.ImageRequest.Builder(ctx).data(src).crossfade(!isGif).build()
+    val model = remember(src) {
+        coil.request.ImageRequest.Builder(ctx).data(src).crossfade(160).build()
     }
     val cap = m.imageCaption
-    Column(Modifier.widthIn(min = if (isSticker) 140.dp else 180.dp, max = if (isSticker) 210.dp else 270.dp)) {
+    Column(Modifier.widthIn(min = 180.dp, max = 270.dp)) {
         Box(
-            Modifier.fillMaxWidth()
-                .heightIn(min = if (isSticker) 120.dp else 140.dp, max = if (isSticker) 210.dp else 300.dp)
+            Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 300.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (isSticker) Color.Transparent else Color(0xFF141416))
+                .background(Color(0xFF141416))
         ) {
             AsyncImage(
                 model = model,
-                contentDescription = cap.ifBlank { if (isGif) "GIF" else if (isSticker) "Sticker" else "Photo" },
-                contentScale = if (isSticker || isGif) ContentScale.Fit else ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().heightIn(min = if (isSticker) 120.dp else 160.dp, max = if (isSticker) 210.dp else 300.dp)
+                contentDescription = cap.ifBlank { "Photo" },
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 300.dp)
             )
-            if (isGif && !m.temp) {
-                Box(
-                    Modifier.align(Alignment.TopStart).padding(7.dp)
-                        .clip(CircleShape).background(Color(0xA6000000))
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
-                ) {
-                    T("GIF", 9.5f.sp, FontWeight.ExtraBold, Color.White, spacing = 0.8.sp)
-                }
-            }
             if (m.temp) {
                 Box(
                     Modifier.matchParentSize().background(Color(0x66000000)),
@@ -827,20 +730,13 @@ private fun ImageDraftOverlay(
     val current = uris.getOrNull(safeIdx) ?: return
 
     Box(Modifier.fillMaxSize().background(Color.Black).blockTouches()) {
-        // Full-screen preview with smooth transition between selected images
-        AnimatedContent(
-            targetState = current,
-            transitionSpec = { (fadeIn(tween(180)) + scaleIn(tween(220, easing = OutExpo), 0.97f)) togetherWith fadeOut(tween(130)) },
-            label = "draftPrev",
+        // Full-screen preview
+        AsyncImage(
+            model = current,
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize().padding(top = 64.dp, bottom = 120.dp)
-        ) { u ->
-            AsyncImage(
-                model = u,
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
+        )
 
         // Top bar
         Row(
@@ -889,13 +785,10 @@ private fun ImageDraftOverlay(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
                     itemsIndexed(uris) { i, u ->
                         val active = i == safeIdx
-                        val thScale by animateFloatAsState(if (active) 1.06f else 0.94f, spring(0.65f, 500f), label = "thS")
-                        val thBorder by animateColorAsState(if (active) Color.White else Hair, tween(180), label = "thB")
                         Box(
                             Modifier.size(54.dp)
-                                .graphicsLayer { scaleX = thScale; scaleY = thScale }
                                 .clip(RoundedCornerShape(10.dp))
-                                .border(if (active) 2.dp else 1.dp, thBorder, RoundedCornerShape(10.dp))
+                                .border(if (active) 2.dp else 1.dp, if (active) Color.White else Hair, RoundedCornerShape(10.dp))
                                 .pressable(true, 0.92f) { idx = i }
                         ) {
                             AsyncImage(u, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -939,7 +832,7 @@ private fun ChatImageViewer(msg: Msg, onClose: () -> Unit) {
     BackHandler(true) { onClose() }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val scaleAnim = remember { Animatable(1f) }
+    var scale by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     var chrome by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
@@ -957,21 +850,19 @@ private fun ChatImageViewer(msg: Msg, onClose: () -> Unit) {
         }
     }
 
-    fun mimeForExt(ext: String): String = when (ext.lowercase()) {
-        "gif" -> "image/gif"
-        "webp" -> "image/webp"
-        "png" -> "image/png"
-        else -> "image/jpeg"
-    }
-
     fun saveToGallery() {
         if (saving) return
         saving = true
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
                 val f = loadImageFile() ?: return@withContext false
-                val ext = f.extension.ifBlank { if (msg.isGif) "gif" else "jpg" }
-                val mime = mimeForExt(ext)
+                val ext = f.extension.ifBlank { "jpg" }
+                val mime = when (ext) {
+                    "gif" -> "image/gif"
+                    "webp" -> "image/webp"
+                    "png" -> "image/png"
+                    else -> "image/jpeg"
+                }
                 val name = "Xcluice_${System.currentTimeMillis()}.$ext"
                 runCatching {
                     if (Build.VERSION.SDK_INT >= 29) {
@@ -996,27 +887,26 @@ private fun ChatImageViewer(msg: Msg, onClose: () -> Unit) {
                 }.getOrDefault(false)
             }
             saving = false
-            App.toast(if (ok) "Saved to gallery" else "Couldn't save")
+            App.toast(if (ok) "Saved to gallery" else "Couldn't save photo")
         }
     }
 
     fun sharePhoto() {
         scope.launch {
             val f = loadImageFile()
-            if (f == null) { App.toast("Couldn't share"); return@launch }
+            if (f == null) { App.toast("Couldn't share photo"); return@launch }
             runCatching {
-                val ext = f.extension.ifBlank { if (msg.isGif) "gif" else "jpg" }
                 val shareDir = File(ctx.cacheDir, "share").apply { mkdirs() }
-                val target = if (f.parentFile == shareDir) f else File(shareDir, "share_${System.currentTimeMillis()}.$ext").also { f.copyTo(it, true) }
+                val target = if (f.parentFile == shareDir) f else File(shareDir, "share_${System.currentTimeMillis()}.${f.extension.ifBlank { "jpg" }}").also { f.copyTo(it, true) }
                 val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", target)
                 val i = Intent(Intent.ACTION_SEND).apply {
-                    type = mimeForExt(ext)
+                    type = "image/*"
                     putExtra(Intent.EXTRA_STREAM, uri)
                     if (msg.imageCaption.isNotBlank()) putExtra(Intent.EXTRA_TEXT, msg.imageCaption)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                ctx.startActivity(Intent.createChooser(i, if (msg.isGif) "Share GIF" else "Share photo").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }.onFailure { App.toast("Couldn't share") }
+                ctx.startActivity(Intent.createChooser(i, "Share photo").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onFailure { App.toast("Couldn't share photo") }
         }
     }
 
@@ -1024,8 +914,8 @@ private fun ChatImageViewer(msg: Msg, onClose: () -> Unit) {
         Modifier.fillMaxSize().background(Color.Black).blockTouches()
             .pointerInput(Unit) {
                 detectTransformGestures { _, offset, zoom, _ ->
-                    val next = (scaleAnim.value * zoom).coerceIn(1f, 4f)
-                    scope.launch { scaleAnim.snapTo(next) }
+                    val next = (scale * zoom).coerceIn(1f, 4f)
+                    scale = next
                     pan = if (next <= 1.01f) Offset.Zero else pan + offset
                 }
             }
@@ -1033,29 +923,22 @@ private fun ChatImageViewer(msg: Msg, onClose: () -> Unit) {
                 detectTapGestures(
                     onTap = { chrome = !chrome },
                     onDoubleTap = {
-                        scope.launch {
-                            if (scaleAnim.value > 1.2f) {
-                                pan = Offset.Zero
-                                scaleAnim.animateTo(1f, spring(0.75f, Spring.StiffnessMediumLow))
-                            } else {
-                                scaleAnim.animateTo(2.5f, spring(0.75f, Spring.StiffnessMediumLow))
-                            }
-                        }
+                        if (scale > 1.2f) { scale = 1f; pan = Offset.Zero } else { scale = 2.5f }
                     }
                 )
             }
     ) {
         AsyncImage(
             model = src,
-            contentDescription = msg.imageCaption.ifBlank { if (msg.isGif) "GIF" else "Photo" },
+            contentDescription = msg.imageCaption.ifBlank { "Photo" },
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize().graphicsLayer {
-                scaleX = scaleAnim.value; scaleY = scaleAnim.value
+                scaleX = scale; scaleY = scale
                 translationX = pan.x; translationY = pan.y
             }
         )
 
-        AnimatedVisibility(chrome, enter = fadeIn(tween(150)) + slideInVertically(tween(200)) { -it / 2 }, exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it / 2 }, modifier = Modifier.align(Alignment.TopCenter)) {
+        AnimatedVisibility(chrome, enter = fadeIn(tween(150)), exit = fadeOut(tween(150)), modifier = Modifier.align(Alignment.TopCenter)) {
             Row(
                 Modifier.fillMaxWidth().background(Color(0x99000000)).statusBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1083,8 +966,7 @@ private fun ChatImageViewer(msg: Msg, onClose: () -> Unit) {
 
         AnimatedVisibility(
             chrome && msg.imageCaption.isNotBlank(),
-            enter = fadeIn(tween(150)) + slideInVertically(tween(200)) { it / 2 },
-            exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { it / 2 },
+            enter = fadeIn(tween(150)), exit = fadeOut(tween(150)),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             Box(
@@ -1107,15 +989,6 @@ private fun Modifier.popIn(): Modifier = composed {
     val a = remember { Animatable(0f) }
     LaunchedEffect(Unit) { a.animateTo(1f, spring(0.45f, 520f)) }
     this.graphicsLayer { scaleX = a.value; scaleY = a.value; alpha = a.value.coerceIn(0f, 1f) }
-}
-
-private fun Modifier.popInDelay(delayMs: Long): Modifier = composed {
-    val a = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        if (delayMs > 0L) delay(delayMs)
-        a.animateTo(1f, spring(0.52f, 540f))
-    }
-    this.graphicsLayer { scaleX = 0.4f + 0.6f * a.value; scaleY = scaleX; alpha = a.value.coerceIn(0f, 1f) }
 }
 
 @Composable
@@ -1166,15 +1039,7 @@ private fun VoiceBubble(m: Msg, isMe: Boolean) {
             Modifier.size(36.dp).pressable(true, 0.86f) { VoicePlayer.toggle(m.id, m.audioUrl) }
                 .clip(CircleShape).background(if (isMe) Color.White else Color(0xFF0FADFF)),
             contentAlignment = Alignment.Center
-        ) {
-            AnimatedContent(
-                targetState = playing,
-                transitionSpec = { (scaleIn(tween(150), 0.6f) + fadeIn(tween(140))) togetherWith (scaleOut(tween(110), 0.6f) + fadeOut(tween(110))) },
-                label = "vp"
-            ) { pl ->
-                Glyph(if (pl) G.PAUSE else G.PLAY, 16.dp, if (isMe) Color(0xFF0A8FD6) else Color.White)
-            }
-        }
+        ) { Glyph(if (playing) G.PAUSE else G.PLAY, 16.dp, if (isMe) Color(0xFF0A8FD6) else Color.White) }
         val phase = if (playing) {
             val t = rememberInfiniteTransition(label = "wv")
             val ph by t.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(700, easing = LinearEasing)), label = "ph")
@@ -1199,111 +1064,8 @@ private fun VoiceBubble(m: Msg, isMe: Boolean) {
     }
 }
 
-/** Native EditText bridge that accepts Gboard GIFs, stickers, Emoji Kitchen, and pasted images on Android 8.0+. */
-private class RichEditText(ctx: Context) : EditText(ctx) {
-    var updating = false
-    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
-        val ic = super.onCreateInputConnection(outAttrs) ?: return null
-        EditorInfoCompat.setContentMimeTypes(
-            outAttrs,
-            arrayOf("image/gif", "image/webp", "image/png", "image/jpeg", "image/*")
-        )
-        return InputConnectionCompat.createWrapper(this, ic, outAttrs)
-    }
-}
-
 @Composable
-private fun RichChatInput(
-    text: String,
-    onTextChange: (String) -> Unit,
-    onFocusChange: (Boolean) -> Unit,
-    onReceiveMedia: (File, String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val curTextChange by rememberUpdatedState(onTextChange)
-    val curFocusChange by rememberUpdatedState(onFocusChange)
-    val curReceiveMedia by rememberUpdatedState(onReceiveMedia)
-    val density = LocalDensity.current
-
-    AndroidView(
-        modifier = modifier,
-        factory = { ctx ->
-            val padV = with(density) { 5.dp.roundToPx() }
-            val cursorW = with(density) { 2.dp.roundToPx() }.coerceAtLeast(2)
-            RichEditText(ctx).apply {
-                background = null
-                setPadding(0, padV, 0, padV)
-                setTextColor(android.graphics.Color.WHITE)
-                setHintTextColor(0xFF8E8E93.toInt())
-                hint = "Send a chat"
-                textSize = 16f
-                maxLines = 5
-                isVerticalScrollBarEnabled = true
-                gravity = Gravity.CENTER_VERTICAL or Gravity.START
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                if (Build.VERSION.SDK_INT >= 29) {
-                    textCursorDrawable = GradientDrawable().apply {
-                        setSize(cursorW, 0)
-                        setColor(android.graphics.Color.WHITE)
-                    }
-                }
-                setOnFocusChangeListener { _, hasFocus -> curFocusChange(hasFocus) }
-                addTextChangedListener(object : TextWatcher {
-                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                    override fun afterTextChanged(s: Editable?) {
-                        if (!updating) curTextChange(s?.toString() ?: "")
-                    }
-                })
-                ViewCompat.setOnReceiveContentListener(
-                    this,
-                    arrayOf("image/gif", "image/webp", "image/png", "image/jpeg", "image/*")
-                ) { view, payload ->
-                    val split = payload.partition { it.uri != null }
-                    val media = split.first
-                    val remaining = split.second
-                    if (media != null) {
-                        val clip = media.clip
-                        val desc = clip.description
-                        var descMime = ""
-                        for (mIdx in 0 until desc.mimeTypeCount) {
-                            val mt = desc.getMimeType(mIdx)
-                            if (mt.startsWith("image/", true)) { descMime = mt; break }
-                        }
-                        for (i in 0 until clip.itemCount) {
-                            val uri = clip.getItemAt(i).uri ?: continue
-                            val mime = view.context.contentResolver.getType(uri)?.takeIf { it.startsWith("image/", true) }
-                                ?: descMime.ifBlank { "image/gif" }
-                            val copied = runCatching {
-                                val f = File(view.context.cacheDir, "kbd_${System.nanoTime()}.tmp")
-                                view.context.contentResolver.openInputStream(uri)?.use { ins ->
-                                    f.outputStream().use { out -> ins.copyTo(out, 32 * 1024) }
-                                } ?: return@runCatching null
-                                if (f.length() > 0L) f else { f.delete(); null }
-                            }.getOrNull()
-                            if (copied != null) curReceiveMedia(copied, mime)
-                        }
-                    }
-                    remaining
-                }
-            }
-        },
-        update = { et ->
-            if (et.text.toString() != text) {
-                et.updating = true
-                et.setText(text)
-                et.setSelection(text.length)
-                et.updating = false
-            }
-        }
-    )
-}
-
-@Composable
-private fun Composer(
-    onPickImages: (List<Uri>) -> Unit,
-    onReceiveKeyboardMedia: (File, String) -> Unit
-) {
+private fun Composer(onPickImages: (List<Uri>) -> Unit) {
     var text by remember { mutableStateOf("") }
     var recording by remember { mutableStateOf(false) }
     var secs by remember { mutableIntStateOf(0) }
@@ -1356,7 +1118,7 @@ private fun Composer(
             .navigationBarsPadding().imePadding()
             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp)
     ) {
-        AnimatedVisibility(App.reply != null, enter = expandVertically(tween(220, easing = OutExpo)) + fadeIn(), exit = shrinkVertically(tween(180)) + fadeOut()) {
+        AnimatedVisibility(App.reply != null, enter = expandVertically(tween(220)) + fadeIn(), exit = shrinkVertically(tween(180)) + fadeOut()) {
             val r = App.reply
             Row(
                 Modifier.padding(start = 2.dp, end = 2.dp, bottom = 8.dp).fillMaxWidth().height(IntrinsicSize.Min)
@@ -1388,22 +1150,77 @@ private fun Composer(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        RichChatInput(
-                            text = text,
-                            onTextChange = { text = it; App.onTypingInput() },
-                            onFocusChange = { focused = it },
-                            onReceiveMedia = onReceiveKeyboardMedia,
+                        AndroidView(
+                            factory = { c ->
+                                EditText(c).apply {
+                                    background = null
+                                    setTextColor(android.graphics.Color.WHITE)
+                                    setHintTextColor(0xFF8E8E93.toInt())
+                                    hint = "Send a chat"
+                                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                                    setPadding(0, 10, 0, 10)
+                                    maxLines = 5
+                                    gravity = Gravity.CENTER_VERTICAL
+                                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                                    setOnFocusChangeListener { _, has -> focused = has }
+                                    addTextChangedListener(object : TextWatcher {
+                                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                                            val v = s?.toString() ?: ""
+                                            if (text != v) {
+                                                text = v
+                                                App.onTypingInput()
+                                            }
+                                        }
+                                        override fun afterTextChanged(s: Editable?) {}
+                                    })
+                                    ViewCompat.setOnReceiveContentListener(
+                                        this,
+                                        arrayOf("image/*", "image/gif", "image/webp", "image/png", "image/jpeg")
+                                    ) { _, payload ->
+                                        val split = payload.partition { item -> item.uri != null }
+                                        val uriContent = split.first
+                                        val remaining = split.second
+                                        if (uriContent != null) {
+                                            val clip = uriContent.clip
+                                            val savedUris = ArrayList<Uri>()
+                                            for (i in 0 until clip.itemCount) {
+                                                val uri = clip.getItemAt(i).uri ?: continue
+                                                runCatching {
+                                                    val mime = c.contentResolver.getType(uri) ?: "image/gif"
+                                                    val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+                                                        ?.takeIf { it.isNotBlank() } ?: "gif"
+                                                    val outFile = File(c.cacheDir, "gboard_${System.nanoTime()}.$ext")
+                                                    c.contentResolver.openInputStream(uri)?.use { ins ->
+                                                        outFile.outputStream().use { ins.copyTo(it) }
+                                                    }
+                                                    if (outFile.exists() && outFile.length() > 0L) {
+                                                        savedUris.add(Uri.fromFile(outFile))
+                                                    }
+                                                }
+                                            }
+                                            if (savedUris.isNotEmpty()) {
+                                                App.sendImages(savedUris, "")
+                                            }
+                                        }
+                                        remaining
+                                    }
+                                }
+                            },
+                            update = { et ->
+                                if (et.text?.toString() != text) {
+                                    et.setText(text)
+                                    et.setSelection(text.length)
+                                }
+                            },
                             modifier = Modifier.weight(1f)
                         )
                         Box(
                             Modifier.size(34.dp).pressable(true, 0.85f) { galleryPicker.launch("image/*") }.clip(CircleShape),
                             contentAlignment = Alignment.Center
                         ) { Glyph(G.IMAGE, 20.dp, Soft) }
-                        AnimatedVisibility(
-                            visible = text.isEmpty(),
-                            enter = expandHorizontally(tween(180, easing = OutExpo)) + scaleIn(tween(180), 0.7f) + fadeIn(tween(140)),
-                            exit = shrinkHorizontally(tween(140)) + scaleOut(tween(120), 0.7f) + fadeOut(tween(110))
-                        ) {
+                        if (text.isEmpty()) {
                             Box(
                                 Modifier.size(34.dp).pressable(true, 0.85f) { launchCamera() }.clip(CircleShape),
                                 contentAlignment = Alignment.Center
@@ -1417,7 +1234,7 @@ private fun Composer(
                     ) { has ->
                         if (has) {
                             Box(
-                                Modifier.size(42.dp).pressable(true, 0.86f) { send() }.clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF0FADFF), Color(0xFF00D4C8)), Offset.Zero, Offset.Infinite)),
+                                Modifier.size(42.dp).pressable(true, 0.86f) { send() }.clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF0FADFF), Color(0xFF00D4C8)), androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset.Infinite)),
                                 contentAlignment = Alignment.Center
                             ) { Glyph(G.SEND, 19.dp, Color.White, sw = 2.4f) }
                         } else {

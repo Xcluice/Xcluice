@@ -18,9 +18,9 @@ class XApp : Application(), ImageLoaderFactory {
         ImageLoader.Builder(this)
             .okHttpClient(com.xcluice.app.data.Api.http)
             .components {
+                add(SvgDecoder.Factory())
                 if (Build.VERSION.SDK_INT >= 28) add(ImageDecoderDecoder.Factory())
                 else add(GifDecoder.Factory())
-                add(SvgDecoder.Factory())
                 add(com.xcluice.app.data.SbResizeInterceptor())
             }
             .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(0.25).build() }

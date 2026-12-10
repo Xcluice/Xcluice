@@ -38,8 +38,8 @@ jobs:
           tag_name: android-build-${{ github.run_number }}
           name: Xcluice app build ${{ github.run_number }}
           body: |
-            - Gboard GIF, sticker & clipboard image support in chat with full animation playback (Android 8.0+ compatible), GIF badge, transparent stickers, and gallery save/share
-            - Smoother animations across the app: directional tab transitions, rolling like/stat/selection counters, smooth list reordering, animated story crossfades & swipe-down dismiss, animated camera/search/follow/composer controls, and scroll-to-bottom pill
+            - Gboard GIFs, stickers & rich image insertion in chat
+            - Animated GIF & WebP playback in chat bubbles and full-screen viewer (Android 8.0+ compatible)
           files: |
             Xcluice.apk
       - name: Collect errors

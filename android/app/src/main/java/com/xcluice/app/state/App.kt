@@ -202,6 +202,10 @@ object App {
     fun advancePostMark(id: Long): Boolean { val cur = prefs.getLong("n_post", -1L); if (id > cur) { prefs.edit().putLong("n_post", id).apply(); return true }; return false }
     fun appContext(): Context = appCtx
 
+    /** Session tokens are worth stealing, so they live in a Keystore-backed encrypted file
+     *  instead of plain SharedPreferences — safe even if the device is rooted or a backup
+     *  of app data is extracted. Falls back to a separate plain store only if the encrypted one is
+     *  corrupt (e.g. after a Keystore wipe), so a bad state can't lock people out. */
     private fun securePrefs(ctx: Context): SharedPreferences = try {
         val key = MasterKey.Builder(ctx).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
         EncryptedSharedPreferences.create(
@@ -214,6 +218,8 @@ object App {
         ctx.getSharedPreferences("xcluice_fallback", Context.MODE_PRIVATE)
     }
 
+    /** One-time move from the old plaintext "xcluice" file into the encrypted one, so people
+     *  upgrading don't get signed out. Runs once; the old file is wiped either way. */
     private fun migrateLegacyPrefs(ctx: Context) {
         val legacy = ctx.getSharedPreferences("xcluice", Context.MODE_PRIVATE)
         if (prefs === legacy || legacy.all.isEmpty()) return
@@ -237,10 +243,12 @@ object App {
         appCtx = ctx.applicationContext
         prefs = securePrefs(appCtx)
         cache = appCtx.getSharedPreferences("xcache", Context.MODE_PRIVATE)
+        // one-time move of existing encrypted caches
         if (!cache.contains("moved")) { cache.edit().apply { for (k in listOf("c_users","c_msgs","c_posts","outbox","blocks")) prefs.getString(k, null)?.let { putString(k, it) }; putBoolean("moved", true) }.apply() }
         migrateLegacyPrefs(appCtx)
         inited = true
         runCatching { val a = JSONArray(prefs.getString("seen", "[]")); seen = (0 until a.length()).map { a.getLong(it) }.toSet() }
+        // sessions from a previous backend (e.g. the old Sydney project) are invalid here: force a fresh sign-in
         if (prefs.getString("backend", null) != Cfg.SB) {
             prefs.edit().remove("access").remove("refresh").remove("exp").remove("user").remove("rel_chk").putString("backend", Cfg.SB).apply()
             cache.edit().clear().apply()
@@ -372,6 +380,7 @@ object App {
         jobs.forEach { it.join() }
     }
 
+    /** Downloads the images of the next posts before they scroll into view. */
     fun prefetchImages(list: List<Post> = posts, from: Int = 0) {
         val loader = coil.Coil.imageLoader(appCtx)
         val ahead = list.drop(from).take(15)
@@ -393,6 +402,7 @@ object App {
         if (!foreground) com.xcluice.app.data.Notifier.messages(appCtx, mine.map { it.name to it.preview })
     }
 
+    /** Background check used by WorkManager (also safe to call while the process is alive). */
     suspend fun checkNotifications() {
         val me = user ?: return
         if (Api.token == null) return
@@ -417,6 +427,7 @@ object App {
         }
     }
 
+    /** Called every time the app comes to the foreground. */
     fun onOpen() {
         checkUpdate()
         checkLatestRelease()
@@ -830,6 +841,7 @@ object App {
             }
             return
         }
+        // If someone who had us blocked sends us a message, they clearly unblocked us
         if (m.uid != me && m.uid in blockedBy) {
             blockedBy = blockedBy - m.uid
             saveBlocksCache()
@@ -924,7 +936,7 @@ object App {
         for (i in 0 until a.length()) if (a.getJSONObject(i).optLong("i") != tid) n.put(a.getJSONObject(i))
         cache.edit().putString("outbox", n.toString()).apply()
     }
-
+    /** Re-sends anything still queued from a previous session (WhatsApp-style: messages wait for the network, never time out). */
     private fun resumeOutbox() {
         if (outboxResumed) return
         val u = user ?: return
@@ -950,6 +962,7 @@ object App {
             if (attempt > 0) Api.findSent(u.id, to, text, since)?.let { finishSend(it, tid); return }
             val (code, saved) = Api.sendMessageEx(u.id, u.displayName, text, to, replyId?.takeIf { it > 0 })
             if (saved != null) { finishSend(saved, tid); return }
+            // permanent rejection (not a network/server problem): give up
             if (code in 400..499 && code != 401 && code != 408 && code != 429) {
                 outboxRemove(tid); messages = messages.filter { it.id != tid }; toast("Couldn't send message"); return
             }
@@ -976,6 +989,7 @@ object App {
         val rep = reply; reply = null
         val tid = tempSeq--
         val d = maxOf(1, secs)
+        // show the bubble instantly, playable from the local file, then upload in the background
         messages = messages + Msg(tid, u.id, u.displayName, "[AUDIO::${f.absolutePath}#d=$d]", to, rep?.id, java.time.Instant.now().toString(), System.currentTimeMillis(), true)
         scope.launch {
             val bytes = withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { f.readBytes() }.getOrNull() }
@@ -992,56 +1006,6 @@ object App {
         }
     }
 
-    /** Sends a GIF, sticker, or pasted image inserted directly from Gboard or clipboard. */
-    fun sendKeyboardMedia(localFile: File, rawMime: String) {
-        val u = user ?: run { runCatching { localFile.delete() }; return }
-        val to = thread?.uid ?: run { runCatching { localFile.delete() }; return }
-        if (isBlockedEither(to)) { runCatching { localFile.delete() }; toast("Can't send message"); return }
-        val rep = reply; reply = null
-        val tid = tempSeq--
-        scope.launch {
-            val info = withContext(Dispatchers.IO) {
-                val bytes = runCatching { localFile.readBytes() }.getOrNull() ?: return@withContext null
-                if (bytes.isEmpty()) return@withContext null
-                if (bytes.size > 10 * 1024 * 1024) return@withContext Triple(ByteArray(0), "TOO_BIG", "")
-                val m = rawMime.lowercase()
-                val isGifHeader = bytes.size >= 6 && bytes[0] == 'G'.code.toByte() && bytes[1] == 'I'.code.toByte() && bytes[2] == 'F'.code.toByte()
-                val isWebpHeader = bytes.size >= 12 && bytes[0] == 'R'.code.toByte() && bytes[8] == 'W'.code.toByte()
-                val isPngHeader = bytes.size >= 8 && bytes[0] == 0x89.toByte() && bytes[1] == 'P'.code.toByte()
-                val animated = isGifHeader || Posting.isAnimatedBytes(bytes)
-                val (mime, ext, prefix) = when {
-                    isGifHeader || m == "image/gif" -> Triple("image/gif", "gif", "chat_gif_")
-                    isWebpHeader || m == "image/webp" -> Triple("image/webp", "webp", if (animated) "chat_gif_" else "chat_stk_")
-                    isPngHeader || m == "image/png" -> Triple("image/png", "png", "chat_stk_")
-                    else -> Triple(if (m.startsWith("image/")) m else "image/jpeg", "jpg", "chat_")
-                }
-                val finalFile = File(appCtx.cacheDir, "${prefix}${System.nanoTime()}.$ext")
-                if (localFile != finalFile) {
-                    runCatching { localFile.copyTo(finalFile, overwrite = true); localFile.delete() }
-                }
-                Triple(bytes, "$mime|$prefix|$ext", finalFile.absolutePath)
-            }
-            if (info == null) { runCatching { localFile.delete() }; toast("Couldn't read media"); return@launch }
-            if (info.second == "TOO_BIG") { runCatching { localFile.delete() }; toast("GIF is too large (max 10 MB)"); return@launch }
-            val (bytes, meta, localPath) = info
-            val parts = meta.split("|")
-            val mime = parts[0]; val prefix = parts[1]; val ext = parts[2]
-            val localFileFinal = File(localPath)
-            val tag = if (prefix == "chat_gif_") "GIF" else "IMG"
-            val localText = "[$tag::$localPath]"
-            messages = messages + Msg(tid, u.id, u.displayName, localText, to, rep?.id, java.time.Instant.now().toString(), System.currentTimeMillis(), true)
-            val fname = "${prefix}${u.username}_${System.currentTimeMillis()}.$ext"
-            var url: String? = null; var tries = 0
-            while (url == null) {
-                if (user?.id != u.id) { runCatching { localFileFinal.delete() }; return@launch }
-                url = Api.upload(fname, mime, bytes)
-                if (url == null) { tries++; delay(minOf(2000L * tries, 15_000L)) }
-            }
-            runCatching { localFileFinal.delete() }
-            deliver(u, tid, "[$tag::$url]", to, rep?.id)
-        }
-    }
-
     fun sendImages(uris: List<android.net.Uri>, caption: String) {
         val u = user ?: return
         val to = thread?.uid ?: return
@@ -1055,26 +1019,34 @@ object App {
             val tid = tempSeq--
             scope.launch {
                 val prepared = withContext(Dispatchers.IO) {
-                    val isAnim = Posting.isAnimatedUri(uri)
-                    val b = if (isAnim) Posting.read(uri) else (Posting.compressImage(uri, 1600, 82) ?: Posting.read(uri))
-                    if (b == null) null else if (b.bytes.size > 10 * 1024 * 1024) Triple(File(""), "TOO_BIG", "") else {
-                        val ext = b.ext.lowercase().replace(Regex("[^a-z0-9]"), "").take(5).ifBlank { if (isAnim) "gif" else "jpg" }
-                        val prefix = if (isAnim || ext == "gif") "chat_gif_" else "chat_"
-                        val f = File(appCtx.cacheDir, "${prefix}${System.nanoTime()}.$ext")
-                        runCatching { f.writeBytes(b.bytes) }.getOrNull()?.let { Triple(f, b.mime.ifBlank { if (ext == "gif") "image/gif" else "image/jpeg" }, "$prefix|$ext") }
+                    if (uri.scheme == "file" && uri.path != null) {
+                        val src = File(uri.path!!)
+                        val ext = src.extension.lowercase().ifBlank { "gif" }
+                        val mime = when (ext) {
+                            "gif" -> "image/gif"
+                            "webp" -> "image/webp"
+                            "png" -> "image/png"
+                            else -> "image/jpeg"
+                        }
+                        if (src.exists()) Triple(src, mime, ext) else null
+                    } else {
+                        val rawMime = Posting.mimeOf(uri)
+                        val keepRaw = rawMime == "image/gif" || rawMime == "image/webp" || uri.toString().endsWith(".gif", true)
+                        val b = if (keepRaw) Posting.read(uri) else (Posting.compressImage(uri, 1600, 82) ?: Posting.read(uri))
+                        if (b == null) null else {
+                            val ext = b.ext.lowercase().replace(Regex("[^a-z0-9]"), "").take(5).ifBlank { if (rawMime == "image/gif") "gif" else "jpg" }
+                            val f = File(appCtx.cacheDir, "chat_img_${System.nanoTime()}.$ext")
+                            runCatching { f.writeBytes(b.bytes) }.getOrNull()?.let { Triple(f, b.mime.ifBlank { "image/jpeg" }, ext) }
+                        }
                     }
                 }
                 if (prepared == null) { toast("Couldn't read image"); return@launch }
-                if (prepared.second == "TOO_BIG") { toast("File is too large (max 10 MB)"); return@launch }
-                val (localFile, mime, meta) = prepared
-                val prefix = meta.substringBefore('|')
-                val ext = meta.substringAfter('|')
-                val tag = if (prefix == "chat_gif_") "GIF" else "IMG"
-                val localText = if (msgCap.isNotBlank()) "[$tag::${localFile.absolutePath}]\n$msgCap" else "[$tag::${localFile.absolutePath}]"
+                val (localFile, mime, ext) = prepared
+                val localText = if (msgCap.isNotBlank()) "[IMG::${localFile.absolutePath}]\n$msgCap" else "[IMG::${localFile.absolutePath}]"
                 messages = messages + Msg(tid, u.id, u.displayName, localText, to, repId, java.time.Instant.now().toString(), System.currentTimeMillis(), true)
                 val bytes = withContext(Dispatchers.IO) { runCatching { localFile.readBytes() }.getOrNull() }
                 if (bytes == null) { messages = messages.filter { it.id != tid }; toast("Couldn't read image"); return@launch }
-                val fname = "${prefix}${u.username}_${System.currentTimeMillis()}_$idx.$ext"
+                val fname = "chat_${u.username}_${System.currentTimeMillis()}_$idx.$ext"
                 var url: String? = null; var tries = 0
                 while (url == null) {
                     if (user?.id != u.id) { runCatching { localFile.delete() }; return@launch }
@@ -1082,7 +1054,7 @@ object App {
                     if (url == null) { tries++; delay(minOf(2000L * tries, 15_000L)) }
                 }
                 runCatching { localFile.delete() }
-                val remoteText = if (msgCap.isNotBlank()) "[$tag::$url]\n$msgCap" else "[$tag::$url]"
+                val remoteText = if (msgCap.isNotBlank()) "[IMG::$url]\n$msgCap" else "[IMG::$url]"
                 deliver(u, tid, remoteText, to, repId)
             }
         }
