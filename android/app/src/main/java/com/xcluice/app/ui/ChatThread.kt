@@ -815,6 +815,7 @@ private fun ImageDraftOverlay(
     onSend: (List<Uri>, String) -> Unit
 ) {
     BackHandler(true) { onClose() }
+    LaunchedEffect(uris) { App.prewarmImages(uris) }
     var idx by remember(uris.size) { mutableIntStateOf(0) }
     val safeIdx = idx.coerceIn(0, (uris.size - 1).coerceAtLeast(0))
     var caption by remember { mutableStateOf("") }
@@ -948,7 +949,7 @@ private fun ChatImageViewer(msg: Msg, onClose: () -> Unit) {
             File(msg.imageUrl).takeIf { it.exists() }
         } else if (msg.imageUrl.startsWith("content://")) {
             val dir = File(ctx.cacheDir, "share").apply { mkdirs() }
-            val f = File(dir, "img_${msg.id}.webp")
+            val f = File(dir, "img_${msg.id}.jpg")
             runCatching {
                 ctx.contentResolver.openInputStream(Uri.parse(msg.imageUrl))?.use { ins ->
                     f.outputStream().use { ins.copyTo(it, 64 * 1024) }

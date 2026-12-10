@@ -328,9 +328,11 @@ object Api {
 
     /** Reuses an existing server-side file if the same content was already uploaded; otherwise streams it once. */
     suspend fun uploadFileDedup(name: String, mime: String, file: java.io.File, onBytes: (Long) -> Unit): String? {
-        storageUrlIfExists(name)?.let {
-            onBytes(file.length())
-            return it
+        if (file.length() >= 180 * 1024L) {
+            storageUrlIfExists(name)?.let {
+                onBytes(file.length())
+                return it
+            }
         }
         return uploadFile(name, mime, file, onBytes)
     }
@@ -345,9 +347,15 @@ object Api {
         return if (stored) "${Cfg.SB}/storage/v1/object/public/${Cfg.BUCKET}/$name" else null
     }
 
-    /** Reuses an existing server-side object if already stored (0 bytes uploaded); otherwise uploads it once. */
+    /**
+     * Reuses an existing server-side object if already stored.
+     * For small files (< 180 KB), skips the extra HEAD round-trip and posts in 1 request
+     * (Supabase still deduplicates via "Duplicate" if another user already uploaded it).
+     */
     suspend fun uploadDedup(name: String, mime: String, bytes: ByteArray): String? {
-        storageUrlIfExists(name)?.let { return it }
+        if (bytes.size >= 180 * 1024) {
+            storageUrlIfExists(name)?.let { return it }
+        }
         return upload(name, mime, bytes)
     }
 

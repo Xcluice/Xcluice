@@ -7,6 +7,7 @@ import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import android.graphics.Canvas
@@ -88,6 +89,7 @@ object Posting {
     fun isAnimatedUri(uri: Uri): Boolean {
         val m = mimeOf(uri).lowercase()
         if (m == "image/gif") return true
+        if (m == "image/jpeg" || m == "image/png" || m == "image/heic" || m == "image/heif") return false
         return runCatching {
             val buf = ByteArray(256)
             val n = App.appCtx.contentResolver.openInputStream(uri)?.use { it.read(buf) } ?: 0
@@ -156,24 +158,25 @@ object Posting {
         return n
     }
 
-    private fun webpFormat(): Bitmap.CompressFormat =
-        if (android.os.Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY
-        else @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP
-
-    /** Downscale + re-encode a static picture as compact WebP (supports alpha & Oreo+). Skips animated GIFs/WebPs. */
+    /**
+     * Single-pass downscale + fast hardware-accelerated JPEG re-encode (libjpeg-turbo).
+     * Skips animated GIFs/WebPs and keeps transparent stickers as PNG/original.
+     */
     fun compressImage(uri: Uri, maxSide: Int, quality: Int): Blob? {
         val mime = mimeOf(uri).lowercase()
         if (mime !in listOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif")) return null
-        if (mime == "image/webp" && isAnimatedUri(uri)) return null
         return try {
             val cr = App.appCtx.contentResolver
+            val raw = cr.openInputStream(uri)?.use { it.readBytes() } ?: return null
+            if (isAnimatedBytes(raw)) return null
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
             var sample = 1
             while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
             val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-            var bmp = cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
-            val rot = runCatching { cr.openInputStream(uri)?.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) } }.getOrNull() ?: 1
+            var bmp = BitmapFactory.decodeByteArray(raw, 0, raw.size, opts) ?: return null
+            val rot = runCatching { ExifInterface(ByteArrayInputStream(raw)).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) }.getOrNull() ?: 1
             val deg = when (rot) { 6 -> 90f; 3 -> 180f; 8 -> 270f; else -> 0f }
             val big = maxOf(bmp.width, bmp.height)
             val sc = if (big > maxSide) maxSide.toFloat() / big else 1f
@@ -183,16 +186,23 @@ object Posting {
                 if (next !== bmp) bmp.recycle()
                 bmp = next
             }
-            val out = ByteArrayOutputStream()
-            bmp.compress(webpFormat(), quality, out)
+            val keepAlpha = bmp.hasAlpha() && (mime == "image/png" || mime == "image/webp")
+            if (keepAlpha && sc >= 1f && deg == 0f) {
+                bmp.recycle()
+                return null
+            }
+            val out = ByteArrayOutputStream(minOf(raw.size, 128 * 1024))
+            val fmt = if (keepAlpha) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+            bmp.compress(fmt, quality, out)
             bmp.recycle()
-            val orig = sizeOf(uri)
-            if (orig in 1 until out.size().toLong() && sc >= 1f && deg == 0f) return null
-            Blob(out.toByteArray(), "image/webp", "webp", nameOf(uri).substringBeforeLast('.', "image") + ".webp")
+            if (raw.size in 1 until out.size() && sc >= 1f && deg == 0f) return null
+            val outMime = if (keepAlpha) "image/png" else "image/jpeg"
+            val outExt = if (keepAlpha) "png" else "jpg"
+            Blob(out.toByteArray(), outMime, outExt, nameOf(uri).substringBeforeLast('.', "image") + ".$outExt")
         } catch (e: Throwable) { null }
     }
 
-    /** Fast WebP compression for a local file (e.g. Gboard static sticker/image). Skips animated GIFs/WebPs. */
+    /** Fast JPEG compression for a local file (skips animated GIFs/WebPs and keeps transparent stickers intact). */
     fun compressFile(file: File, maxSide: Int, quality: Int): Blob? {
         return try {
             val head = ByteArray(256)
@@ -214,12 +224,21 @@ object Posting {
                 if (next !== bmp) bmp.recycle()
                 bmp = next
             }
-            val out = ByteArrayOutputStream()
-            bmp.compress(webpFormat(), quality, out)
+            val ext0 = file.extension.lowercase()
+            val keepAlpha = bmp.hasAlpha() && (ext0 == "png" || ext0 == "webp")
+            if (keepAlpha && sc >= 1f && deg == 0f) {
+                bmp.recycle()
+                return null
+            }
+            val out = ByteArrayOutputStream(64 * 1024)
+            val fmt = if (keepAlpha) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+            bmp.compress(fmt, quality, out)
             bmp.recycle()
             val orig = file.length()
             if (orig in 1 until out.size().toLong() && sc >= 1f && deg == 0f) return null
-            Blob(out.toByteArray(), "image/webp", "webp", file.nameWithoutExtension + ".webp")
+            val outMime = if (keepAlpha) "image/png" else "image/jpeg"
+            val outExt = if (keepAlpha) "png" else "jpg"
+            Blob(out.toByteArray(), outMime, outExt, file.nameWithoutExtension + ".$outExt")
         } catch (e: Throwable) { null }
     }
 

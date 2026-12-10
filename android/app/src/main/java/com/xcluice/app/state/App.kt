@@ -128,6 +128,7 @@ object App {
     private val seenIds: MutableSet<Long> = Collections.synchronizedSet(HashSet())
     val renderedIds: MutableSet<Long> = Collections.synchronizedSet(HashSet())
     private val mediaHashCache = ConcurrentHashMap<String, String>()
+    private val prewarmCache = ConcurrentHashMap<String, Triple<ByteArray, String, String>>()
     private var lastId: Long? = null
     private var tempSeq = -1L
     private var reactionPending = 0
@@ -333,7 +334,7 @@ object App {
         }
     }
 
-    /** Reuses already-uploaded media from local cache (0 ms) or Supabase Storage (HEAD check, 0 bytes uploaded). */
+    /** Reuses already-uploaded media from local cache (0 ms) or Supabase Storage (0 bytes re-uploaded). */
     suspend fun uploadMediaDedup(fname: String, mime: String, bytes: ByteArray): String? {
         mediaHashCache[fname]?.let { return it }
         val url = Api.uploadDedup(fname, mime, bytes) ?: return null
@@ -350,6 +351,55 @@ object App {
         val url = Api.uploadFileDedup(fname, mime, file, onBytes) ?: return null
         saveMediaHash(fname, url)
         return url
+    }
+
+    /** Prepares a chat photo/GIF/sticker on IO (fast JPEG for static photos, original bytes for GIFs/transparent stickers). */
+    private suspend fun prepareChatImage(uri: android.net.Uri): Triple<ByteArray, String, String>? = withContext(Dispatchers.IO) {
+        val isLocalFile = uri.scheme == "file" && uri.path != null
+        if (isLocalFile) {
+            val src = File(uri.path!!)
+            if (!src.exists()) return@withContext null
+            val ext0 = src.extension.lowercase().ifBlank { "gif" }
+            val compressed = if (ext0 == "gif") null else Posting.compressFile(src, 960, 72)
+            if (compressed != null) {
+                Triple(compressed.bytes, compressed.mime, compressed.ext)
+            } else {
+                val raw = runCatching { src.readBytes() }.getOrNull() ?: return@withContext null
+                val anim = Posting.isAnimatedBytes(raw)
+                val mime = when {
+                    ext0 == "gif" || (anim && raw.size >= 3 && raw[0] == 'G'.code.toByte()) -> "image/gif"
+                    ext0 == "webp" -> "image/webp"
+                    ext0 == "png" -> "image/png"
+                    else -> "image/jpeg"
+                }
+                val ext = if (mime == "image/gif") "gif" else ext0
+                Triple(raw, mime, ext)
+            }
+        } else {
+            val compressed = Posting.compressImage(uri, 960, 72)
+            if (compressed != null) {
+                Triple(compressed.bytes, compressed.mime, compressed.ext)
+            } else {
+                val b = Posting.read(uri) ?: return@withContext null
+                val anim = Posting.isAnimatedBytes(b.bytes)
+                val ext = b.ext.lowercase().replace(Regex("[^a-z0-9]"), "").take(5).ifBlank { if (anim) "gif" else "jpg" }
+                val mime = b.mime.ifBlank { if (anim) "image/gif" else "image/jpeg" }
+                Triple(b.bytes, mime, ext)
+            }
+        }
+    }
+
+    /** Pre-compresses selected photos in the background while the preview/caption overlay is open. */
+    fun prewarmImages(uris: List<android.net.Uri>) {
+        if (prewarmCache.size > 12) prewarmCache.clear()
+        uris.forEach { uri ->
+            val key = uri.toString()
+            if (!prewarmCache.containsKey(key)) {
+                scope.launch(Dispatchers.IO) {
+                    prepareChatImage(uri)?.let { prewarmCache[key] = it }
+                }
+            }
+        }
     }
 
     fun toast(s: String) {
@@ -696,7 +746,7 @@ object App {
 
     fun changeAvatarFromUri(uri: android.net.Uri) {
         scope.launch {
-            val blob = withContext(Dispatchers.IO) { Posting.compressImage(uri, 400, 85) }
+            val blob = withContext(Dispatchers.IO) { Posting.compressImage(uri, 400, 82) }
             if (blob != null) { changeAvatar(blob.bytes, blob.mime, blob.ext); return@launch }
             val bytes = withContext(Dispatchers.IO) { runCatching { appCtx.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() } ?: run { toast("Couldn't read photo"); return@launch }
             val mime = appCtx.contentResolver.getType(uri) ?: "image/jpeg"
@@ -709,7 +759,7 @@ object App {
         val u = user ?: return
         scope.launch {
             val hash = withContext(Dispatchers.Default) { Api.sha256Hex(bytes) }
-            val cleanExt = ext.lowercase().replace(Regex("[^a-z0-9]"), "").take(5).ifBlank { "webp" }
+            val cleanExt = ext.lowercase().replace(Regex("[^a-z0-9]"), "").take(5).ifBlank { "jpg" }
             val url = uploadMediaDedup("avatar_h_$hash.$cleanExt", mime, bytes)
             if (url == null) { toast("Upload failed"); return@launch }
             Api.updateAvatar(u, url)
@@ -1073,35 +1123,7 @@ object App {
             messages = messages + Msg(tid, u.id, u.displayName, localText, to, repId, nowIso, nowMs + idx, true)
 
             scope.launch {
-                val prepared = withContext(Dispatchers.IO) {
-                    if (isLocalFile) {
-                        val src = File(uri.path!!)
-                        if (!src.exists()) return@withContext null
-                        val ext0 = src.extension.lowercase().ifBlank { "gif" }
-                        val compressed = if (ext0 == "gif") null else Posting.compressFile(src, 960, 74)
-                        if (compressed != null) {
-                            Triple(compressed.bytes, compressed.mime, compressed.ext)
-                        } else {
-                            val raw = runCatching { src.readBytes() }.getOrNull() ?: return@withContext null
-                            val anim = Posting.isAnimatedBytes(raw)
-                            val mime = when {
-                                ext0 == "gif" || (anim && raw.size >= 3 && raw[0] == 'G'.code.toByte()) -> "image/gif"
-                                ext0 == "webp" -> "image/webp"
-                                ext0 == "png" -> "image/png"
-                                else -> "image/jpeg"
-                            }
-                            val ext = if (mime == "image/gif") "gif" else ext0
-                            Triple(raw, mime, ext)
-                        }
-                    } else {
-                        val anim = Posting.isAnimatedUri(uri)
-                        val b = if (anim) Posting.read(uri) else (Posting.compressImage(uri, 1080, 74) ?: Posting.read(uri))
-                        if (b == null) null else {
-                            val ext = b.ext.lowercase().replace(Regex("[^a-z0-9]"), "").take(5).ifBlank { if (anim) "gif" else "webp" }
-                            Triple(b.bytes, b.mime.ifBlank { if (anim) "image/gif" else "image/webp" }, ext)
-                        }
-                    }
-                }
+                val prepared = prewarmCache.remove(uri.toString()) ?: prepareChatImage(uri)
                 if (prepared == null) {
                     messages = messages.filter { it.id != tid }
                     if (isLocalFile) runCatching { File(uri.path!!).delete() }
