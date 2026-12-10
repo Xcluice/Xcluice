@@ -591,14 +591,22 @@ private fun BubbleRow(
     ) {
         Column(horizontalAlignment = if (isMe) Alignment.End else Alignment.Start) {
             Box(Modifier.widthIn(max = maxW)) {
-                val shape = RoundedCornerShape(20.dp, 20.dp, if (isMe) 6.dp else 20.dp, if (isMe) 20.dp else 6.dp)
+                val mediaOnly = m.isImage && m.imageCaption.isBlank() && m.replyTo == null
+                val shape = if (mediaOnly) RoundedCornerShape(18.dp)
+                else RoundedCornerShape(20.dp, 20.dp, if (isMe) 6.dp else 20.dp, if (isMe) 20.dp else 6.dp)
                 Box(
                     Modifier
                         .clip(shape)
-                        .then(if (isMe) Modifier.background(Brush.linearGradient(listOf(Color(0xFF0FADFF), Color(0xFF00C7C0)), androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset.Infinite)) else Modifier.background(Glass))
+                        .then(
+                            when {
+                                mediaOnly -> Modifier
+                                isMe -> Modifier.background(Brush.linearGradient(listOf(Color(0xFF0FADFF), Color(0xFF00C7C0)), androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset.Infinite))
+                                else -> Modifier.background(Glass)
+                            }
+                        )
                         .drawBehind { drawRect(flash) }
                         .alpha05(m.temp && !m.isImage)
-                        .padding(when { m.isImage -> PaddingForImage; m.isAudio -> PaddingForAudio; else -> PaddingForText })
+                        .padding(when { m.isImage -> PaddingValues(0.dp); m.isAudio -> PaddingForAudio; else -> PaddingForText })
                 ) {
                     Column {
                         val ro = m.replyTo
@@ -606,10 +614,10 @@ private fun BubbleRow(
                             val o = byId[ro]
                             Row(
                                 Modifier.padding(
-                                    start = if (m.isImage) 4.dp else 0.dp,
-                                    end = if (m.isImage) 4.dp else 0.dp,
-                                    top = if (m.isImage) 3.dp else 0.dp,
-                                    bottom = 4.dp
+                                    start = if (m.isImage) 8.dp else 0.dp,
+                                    end = if (m.isImage) 8.dp else 0.dp,
+                                    top = if (m.isImage) 8.dp else 0.dp,
+                                    bottom = if (m.isImage) 6.dp else 4.dp
                                 ).height(IntrinsicSize.Min)
                                     .clip(RoundedCornerShape(0.dp, 8.dp, 8.dp, 0.dp))
                                     .background(if (isMe) Color(0x29000000) else Glass2)
@@ -664,38 +672,53 @@ private fun BubbleRow(
 @Composable
 private fun ImageBubble(m: Msg, selecting: Boolean) {
     val ctx = LocalContext.current
-    val src: Any = remember(m.imageUrl) { if (m.imageUrl.startsWith("/")) File(m.imageUrl) else m.imageUrl }
+    val src: Any = remember(m.imageUrl) {
+        when {
+            m.imageUrl.startsWith("/") -> File(m.imageUrl)
+            m.imageUrl.startsWith("content://") -> Uri.parse(m.imageUrl)
+            else -> m.imageUrl
+        }
+    }
     val model = remember(src) {
-        coil.request.ImageRequest.Builder(ctx).data(src).crossfade(160).build()
+        coil.request.ImageRequest.Builder(ctx).data(src).crossfade(120).build()
     }
     val cap = m.imageCaption
-    Column(Modifier.widthIn(min = 180.dp, max = 270.dp)) {
+    val isSticker = m.isSticker
+    Column(Modifier.widthIn(min = if (isSticker) 140.dp else 180.dp, max = 276.dp)) {
         Box(
-            Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 300.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF141416))
+            Modifier.fillMaxWidth().heightIn(min = if (isSticker) 120.dp else 140.dp, max = 310.dp)
+                .background(if (isSticker) Color.Transparent else Color(0xFF141416))
         ) {
             AsyncImage(
                 model = model,
-                contentDescription = cap.ifBlank { "Photo" },
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 300.dp)
+                contentDescription = cap.ifBlank { if (m.isGif) "GIF" else "Photo" },
+                contentScale = if (isSticker) ContentScale.Fit else ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().heightIn(min = if (isSticker) 120.dp else 160.dp, max = 310.dp)
             )
+            if (m.isGif) {
+                Box(
+                    Modifier.align(Alignment.TopStart).padding(8.dp)
+                        .clip(CircleShape).background(Color(0x99000000))
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                ) {
+                    T("GIF", 10.sp, FontWeight.Bold, Color.White, spacing = 0.4.sp)
+                }
+            }
             if (m.temp) {
                 Box(
-                    Modifier.matchParentSize().background(Color(0x66000000)),
+                    Modifier.matchParentSize().background(Color(0x38000000)),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
-                        Modifier.size(44.dp).clip(CircleShape).background(Color(0xAA000000)),
+                        Modifier.size(40.dp).clip(CircleShape).background(Color(0x99000000)),
                         contentAlignment = Alignment.Center
-                    ) { Spinner(22.dp, Color.White) }
+                    ) { Spinner(20.dp, Color.White) }
                 }
             }
             if (cap.isBlank()) {
                 Box(
-                    Modifier.align(Alignment.BottomEnd).padding(7.dp)
-                        .clip(CircleShape).background(Color(0x99000000))
+                    Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                        .clip(CircleShape).background(Color(0x8C000000))
                         .padding(horizontal = 7.dp, vertical = 2.dp)
                 ) {
                     T(fmtClock(m.createdMs), 10.5f.sp, FontWeight.Medium, Color(0xF0FFFFFF))
@@ -703,7 +726,7 @@ private fun ImageBubble(m: Msg, selecting: Boolean) {
             }
         }
         if (cap.isNotBlank()) {
-            Column(Modifier.padding(start = 9.dp, end = 9.dp, top = 6.dp, bottom = 5.dp)) {
+            Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = 7.dp)) {
                 if (!selecting && firstUrl(cap) != null) LinkText(cap, 15.sp, Color.White, lineHeight = 20.sp, linkColor = Color.White)
                 else T(cap, 15.sp, color = Color.White, lineHeight = 20.sp)
                 Spacer(Modifier.height(2.dp))
@@ -836,11 +859,26 @@ private fun ChatImageViewer(msg: Msg, onClose: () -> Unit) {
     var pan by remember { mutableStateOf(Offset.Zero) }
     var chrome by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
-    val src: Any = remember(msg.imageUrl) { if (msg.imageUrl.startsWith("/")) File(msg.imageUrl) else msg.imageUrl }
+    val src: Any = remember(msg.imageUrl) {
+        when {
+            msg.imageUrl.startsWith("/") -> File(msg.imageUrl)
+            msg.imageUrl.startsWith("content://") -> Uri.parse(msg.imageUrl)
+            else -> msg.imageUrl
+        }
+    }
 
     suspend fun loadImageFile(): File? = withContext(Dispatchers.IO) {
         if (msg.imageUrl.startsWith("/")) {
             File(msg.imageUrl).takeIf { it.exists() }
+        } else if (msg.imageUrl.startsWith("content://")) {
+            val dir = File(ctx.cacheDir, "share").apply { mkdirs() }
+            val f = File(dir, "img_${msg.id}.webp")
+            runCatching {
+                ctx.contentResolver.openInputStream(Uri.parse(msg.imageUrl))?.use { ins ->
+                    f.outputStream().use { ins.copyTo(it, 64 * 1024) }
+                }
+                f.takeIf { it.exists() && it.length() > 0L }
+            }.getOrNull()
         } else {
             val dir = File(ctx.cacheDir, "share").apply { mkdirs() }
             val ext = msg.imageUrl.substringBefore('?').substringAfterLast('.', "jpg").lowercase().take(4).ifBlank { "jpg" }
@@ -981,7 +1019,6 @@ private fun ChatImageViewer(msg: Msg, onClose: () -> Unit) {
 
 private val PaddingForText = PaddingValues(horizontal = 14.dp, vertical = 9.dp)
 private val PaddingForAudio = PaddingValues(5.dp)
-private val PaddingForImage = PaddingValues(4.dp)
 
 private fun Modifier.alpha05(temp: Boolean): Modifier = if (temp) this.graphicsLayer { alpha = 0.6f } else this
 
@@ -1193,7 +1230,7 @@ private fun Composer(onPickImages: (List<Uri>) -> Unit) {
                                                         ?.takeIf { it.isNotBlank() } ?: "gif"
                                                     val outFile = File(c.cacheDir, "gboard_${System.nanoTime()}.$ext")
                                                     c.contentResolver.openInputStream(uri)?.use { ins ->
-                                                        outFile.outputStream().use { ins.copyTo(it) }
+                                                        outFile.outputStream().use { ins.copyTo(it, 64 * 1024) }
                                                     }
                                                     if (outFile.exists() && outFile.length() > 0L) {
                                                         savedUris.add(Uri.fromFile(outFile))

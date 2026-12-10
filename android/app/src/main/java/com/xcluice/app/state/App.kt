@@ -1013,48 +1013,77 @@ object App {
         if (uris.isEmpty()) return
         val cap = caption.trim()
         val rep = reply; reply = null
+        val nowMs = System.currentTimeMillis()
+        val nowIso = java.time.Instant.ofEpochMilli(nowMs).toString()
         uris.forEachIndexed { idx, uri ->
             val msgCap = if (idx == uris.lastIndex) cap else ""
             val repId = if (idx == 0) rep?.id else null
             val tid = tempSeq--
+            val isLocalFile = uri.scheme == "file" && uri.path != null
+            val previewRef = if (isLocalFile) uri.path!! else uri.toString()
+            val previewTag = if (previewRef.endsWith(".gif", true)) "GIF" else "IMG"
+            val localText = if (msgCap.isNotBlank()) "[$previewTag::$previewRef]\n$msgCap" else "[$previewTag::$previewRef]"
+            // Show bubble immediately (0 ms) before compression/upload
+            messages = messages + Msg(tid, u.id, u.displayName, localText, to, repId, nowIso, nowMs + idx, true)
+
             scope.launch {
                 val prepared = withContext(Dispatchers.IO) {
-                    if (uri.scheme == "file" && uri.path != null) {
+                    if (isLocalFile) {
                         val src = File(uri.path!!)
-                        val ext = src.extension.lowercase().ifBlank { "gif" }
-                        val mime = when (ext) {
-                            "gif" -> "image/gif"
-                            "webp" -> "image/webp"
-                            "png" -> "image/png"
-                            else -> "image/jpeg"
+                        if (!src.exists()) return@withContext null
+                        val ext0 = src.extension.lowercase().ifBlank { "gif" }
+                        val compressed = if (ext0 == "gif") null else Posting.compressFile(src, 960, 74)
+                        if (compressed != null) {
+                            Triple(compressed.bytes, compressed.mime, compressed.ext)
+                        } else {
+                            val raw = runCatching { src.readBytes() }.getOrNull() ?: return@withContext null
+                            val anim = Posting.isAnimatedBytes(raw)
+                            val mime = when {
+                                ext0 == "gif" || (anim && raw.size >= 3 && raw[0] == 'G'.code.toByte()) -> "image/gif"
+                                ext0 == "webp" -> "image/webp"
+                                ext0 == "png" -> "image/png"
+                                else -> "image/jpeg"
+                            }
+                            val ext = if (mime == "image/gif") "gif" else ext0
+                            Triple(raw, mime, ext)
                         }
-                        if (src.exists()) Triple(src, mime, ext) else null
                     } else {
-                        val rawMime = Posting.mimeOf(uri)
-                        val keepRaw = rawMime == "image/gif" || rawMime == "image/webp" || uri.toString().endsWith(".gif", true)
-                        val b = if (keepRaw) Posting.read(uri) else (Posting.compressImage(uri, 1600, 82) ?: Posting.read(uri))
+                        val anim = Posting.isAnimatedUri(uri)
+                        val b = if (anim) Posting.read(uri) else (Posting.compressImage(uri, 1080, 74) ?: Posting.read(uri))
                         if (b == null) null else {
-                            val ext = b.ext.lowercase().replace(Regex("[^a-z0-9]"), "").take(5).ifBlank { if (rawMime == "image/gif") "gif" else "jpg" }
-                            val f = File(appCtx.cacheDir, "chat_img_${System.nanoTime()}.$ext")
-                            runCatching { f.writeBytes(b.bytes) }.getOrNull()?.let { Triple(f, b.mime.ifBlank { "image/jpeg" }, ext) }
+                            val ext = b.ext.lowercase().replace(Regex("[^a-z0-9]"), "").take(5).ifBlank { if (anim) "gif" else "webp" }
+                            Triple(b.bytes, b.mime.ifBlank { if (anim) "image/gif" else "image/webp" }, ext)
                         }
                     }
                 }
-                if (prepared == null) { toast("Couldn't read image"); return@launch }
-                val (localFile, mime, ext) = prepared
-                val localText = if (msgCap.isNotBlank()) "[IMG::${localFile.absolutePath}]\n$msgCap" else "[IMG::${localFile.absolutePath}]"
-                messages = messages + Msg(tid, u.id, u.displayName, localText, to, repId, java.time.Instant.now().toString(), System.currentTimeMillis(), true)
-                val bytes = withContext(Dispatchers.IO) { runCatching { localFile.readBytes() }.getOrNull() }
-                if (bytes == null) { messages = messages.filter { it.id != tid }; toast("Couldn't read image"); return@launch }
-                val fname = "chat_${u.username}_${System.currentTimeMillis()}_$idx.$ext"
+                if (prepared == null) {
+                    messages = messages.filter { it.id != tid }
+                    if (isLocalFile) runCatching { File(uri.path!!).delete() }
+                    toast("Couldn't read image")
+                    return@launch
+                }
+                val (bytes, mime, ext) = prepared
+                if (bytes.size > 10 * 1024 * 1024) {
+                    messages = messages.filter { it.id != tid }
+                    if (isLocalFile) runCatching { File(uri.path!!).delete() }
+                    toast("Image is too big (max 10 MB)")
+                    return@launch
+                }
+                val isGif = mime == "image/gif" || ext == "gif"
+                val prefix = if (isGif) "chat_gif_" else "chat_"
+                val fname = "${prefix}${u.username}_${System.currentTimeMillis()}_$idx.$ext"
                 var url: String? = null; var tries = 0
                 while (url == null) {
-                    if (user?.id != u.id) { runCatching { localFile.delete() }; return@launch }
+                    if (user?.id != u.id) {
+                        if (isLocalFile) runCatching { File(uri.path!!).delete() }
+                        return@launch
+                    }
                     url = Api.upload(fname, mime, bytes)
-                    if (url == null) { tries++; delay(minOf(2000L * tries, 15_000L)) }
+                    if (url == null) { tries++; delay(minOf(1500L * tries, 10_000L)) }
                 }
-                runCatching { localFile.delete() }
-                val remoteText = if (msgCap.isNotBlank()) "[IMG::$url]\n$msgCap" else "[IMG::$url]"
+                if (isLocalFile) runCatching { File(uri.path!!).delete() }
+                val tag = if (isGif) "GIF" else "IMG"
+                val remoteText = if (msgCap.isNotBlank()) "[$tag::$url]\n$msgCap" else "[$tag::$url]"
                 deliver(u, tid, remoteText, to, repId)
             }
         }
