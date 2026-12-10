@@ -276,12 +276,63 @@ object Api {
         }
     }
 
+    private const val HEX = "0123456789abcdef"
+
+    private fun toHex16(digest: ByteArray): String {
+        val chars = CharArray(32)
+        for (i in 0 until 16) {
+            val v = digest[i].toInt() and 0xFF
+            chars[i * 2] = HEX[v ushr 4]
+            chars[i * 2 + 1] = HEX[v and 0x0F]
+        }
+        return String(chars)
+    }
+
+    /** 128-bit SHA-256 prefix for fast content-addressed storage deduplication. */
+    fun sha256Hex(bytes: ByteArray): String =
+        toHex16(java.security.MessageDigest.getInstance("SHA-256").digest(bytes))
+
+    fun sha256Hex(file: java.io.File): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { ins ->
+            val buf = ByteArray(64 * 1024)
+            var n = ins.read(buf)
+            while (n > 0) {
+                md.update(buf, 0, n)
+                n = ins.read(buf)
+            }
+        }
+        return toHex16(md.digest())
+    }
+
+    /** Returns the public storage URL if this content-addressed object already exists on the server (0 bytes uploaded). */
+    suspend fun storageUrlIfExists(name: String): String? = withContext(Dispatchers.IO) {
+        val url = "${Cfg.SB}/storage/v1/object/public/${Cfg.BUCKET}/$name"
+        try {
+            http.newCall(Request.Builder().url(url).head().build()).execute().use { r ->
+                if (r.isSuccessful) url else null
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     /** Streams a file to storage, reporting bytes sent. */
     suspend fun uploadFile(name: String, mime: String, file: java.io.File, onBytes: (Long) -> Unit): String? {
-        val (c, _) = call {
+        val (c, b) = call {
             req("/storage/v1/object/${Cfg.BUCKET}/$name").post(ProgressBody(file.asRequestBody(mime.toMediaType()), onBytes))
         }
-        return if (c in 200..299) "${Cfg.SB}/storage/v1/object/public/${Cfg.BUCKET}/$name" else null
+        val stored = c in 200..299 || b.contains("\"Duplicate\"")
+        return if (stored) "${Cfg.SB}/storage/v1/object/public/${Cfg.BUCKET}/$name" else null
+    }
+
+    /** Reuses an existing server-side file if the same content was already uploaded; otherwise streams it once. */
+    suspend fun uploadFileDedup(name: String, mime: String, file: java.io.File, onBytes: (Long) -> Unit): String? {
+        storageUrlIfExists(name)?.let {
+            onBytes(file.length())
+            return it
+        }
+        return uploadFile(name, mime, file, onBytes)
     }
 
     suspend fun upload(name: String, mime: String, bytes: ByteArray): String? {
@@ -292,6 +343,12 @@ object Api {
         // "Duplicate" means an earlier try already stored it and only the reply got lost.
         val stored = c in 200..299 || b.contains("\"Duplicate\"")
         return if (stored) "${Cfg.SB}/storage/v1/object/public/${Cfg.BUCKET}/$name" else null
+    }
+
+    /** Reuses an existing server-side object if already stored (0 bytes uploaded); otherwise uploads it once. */
+    suspend fun uploadDedup(name: String, mime: String, bytes: ByteArray): String? {
+        storageUrlIfExists(name)?.let { return it }
+        return upload(name, mime, bytes)
     }
 
     // ---------- chat ----------

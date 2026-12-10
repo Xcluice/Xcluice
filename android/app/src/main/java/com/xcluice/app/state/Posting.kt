@@ -132,8 +132,9 @@ object Posting {
     }
 
     private suspend fun upload(blob: Blob, prefix: String): String? {
-        val safe = blob.name.replace(Regex("[^a-zA-Z0-9.]"), "")
-        return Api.upload("$prefix${System.currentTimeMillis()}_$safe", blob.mime, blob.bytes)
+        val hash = withContext(Dispatchers.Default) { Api.sha256Hex(blob.bytes) }
+        val ext = blob.ext.lowercase().replace(Regex("[^a-z0-9]"), "").take(8).ifBlank { "bin" }
+        return App.uploadMediaDedup("${prefix}h_$hash.$ext", blob.mime, blob.bytes)
     }
 
     private suspend fun thumbBlob(uri: Uri?, text: String?): Blob? {
@@ -323,11 +324,20 @@ object Posting {
                 App.scope.launch(Dispatchers.Main.immediate) { App.upLabel = "Uploading\u2026"; App.upProgress(frac) }
             }
             report(true)
-            val stamp = System.currentTimeMillis()
-            val safe = { n: String -> n.replace(Regex("[^a-zA-Z0-9.]"), "") }
+            val extOf = { n: String -> n.substringAfterLast('.', "").lowercase().replace(Regex("[^a-z0-9]"), "").take(8).ifBlank { "bin" } }
             val (fu, tu) = coroutineScope {
-                val fj = async { fileP?.let { Api.uploadFile("${stamp}_${safe(it.name)}", it.mime, it.file) { n -> fSent.set(n); report() } } }
-                val tj = async { thumbP?.let { Api.uploadFile("thumb_${stamp}_${safe(it.name)}", it.mime, it.file) { n -> tSent.set(n); report() } } }
+                val fj = async {
+                    fileP?.let {
+                        val h = withContext(Dispatchers.IO) { Api.sha256Hex(it.file) }
+                        App.uploadFileDedup("post_h_$h.${extOf(it.name)}", it.mime, it.file) { n -> fSent.set(n); report() }
+                    }
+                }
+                val tj = async {
+                    thumbP?.let {
+                        val h = withContext(Dispatchers.IO) { Api.sha256Hex(it.file) }
+                        App.uploadFileDedup("thumb_h_$h.${extOf(it.name)}", it.mime, it.file) { n -> tSent.set(n); report() }
+                    }
+                }
                 fj.await() to tj.await()
             }
             if (fileP != null && fu == null) { App.upFail("Upload failed. Check your connection"); return false }

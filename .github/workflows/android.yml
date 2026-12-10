@@ -38,9 +38,9 @@ jobs:
           tag_name: android-build-${{ github.run_number }}
           name: Xcluice app build ${{ github.run_number }}
           body: |
+            - Instant server-side file deduplication: sending the same image, GIF, sticker, voice note, or post file again reuses the existing server file with 0 bytes re-uploaded
             - Borderless text input boxes across chat, captions, forms, and sign-in with smooth focus fill transitions
-            - Richer chat animations: animated header status, rolling selection counter, staggered quick reactions, floating scroll-to-bottom button, animated camera toggle, voice play/pause morph, spring double-tap zoom, and sliding viewer bars
-            - Borderless images & GIFs with fast WebP compression and instant 0 ms local preview
+            - Richer chat animations and borderless images & GIFs with fast WebP compression
           files: |
             Xcluice.apk
       - name: Collect errors

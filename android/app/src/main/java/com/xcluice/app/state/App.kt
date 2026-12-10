@@ -36,6 +36,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
@@ -126,6 +127,7 @@ object App {
 
     private val seenIds: MutableSet<Long> = Collections.synchronizedSet(HashSet())
     val renderedIds: MutableSet<Long> = Collections.synchronizedSet(HashSet())
+    private val mediaHashCache = ConcurrentHashMap<String, String>()
     private var lastId: Long? = null
     private var tempSeq = -1L
     private var reactionPending = 0
@@ -253,6 +255,10 @@ object App {
             prefs.edit().remove("access").remove("refresh").remove("exp").remove("user").remove("rel_chk").putString("backend", Cfg.SB).apply()
             cache.edit().clear().apply()
         }
+        runCatching {
+            val o = JSONObject(cache.getString("media_hashes", "{}") ?: "{}")
+            o.keys().forEach { k -> o.optString(k).takeIf { it.isNotBlank() }?.let { mediaHashCache[k] = it } }
+        }
         Api.token = prefs.getString("access", null)
         Api.refreshToken = prefs.getString("refresh", null)
         Api.expiresAt = prefs.getLong("exp", 0L)
@@ -308,6 +314,42 @@ object App {
         user = u
         prefs.edit().putString("user", JSONObject().put("id", u.id).put("username", u.username).put("email", u.email)
             .put("displayName", u.displayName).put("avatarUrl", u.avatarUrl ?: JSONObject.NULL).put("verified", u.verified).put("role", u.role).toString()).apply()
+    }
+
+    private fun saveMediaHash(fname: String, url: String) {
+        mediaHashCache[fname] = url
+        scope.launch(Dispatchers.Default) {
+            runCatching {
+                val entries = mediaHashCache.entries.toList()
+                val kept = if (entries.size > 400) entries.takeLast(400) else entries
+                if (entries.size > 400) {
+                    mediaHashCache.clear()
+                    kept.forEach { mediaHashCache[it.key] = it.value }
+                }
+                val o = JSONObject()
+                kept.forEach { o.put(it.key, it.value) }
+                cache.edit().putString("media_hashes", o.toString()).apply()
+            }
+        }
+    }
+
+    /** Reuses already-uploaded media from local cache (0 ms) or Supabase Storage (HEAD check, 0 bytes uploaded). */
+    suspend fun uploadMediaDedup(fname: String, mime: String, bytes: ByteArray): String? {
+        mediaHashCache[fname]?.let { return it }
+        val url = Api.uploadDedup(fname, mime, bytes) ?: return null
+        saveMediaHash(fname, url)
+        return url
+    }
+
+    /** Reuses already-uploaded large files from local cache or Supabase Storage before streaming. */
+    suspend fun uploadFileDedup(fname: String, mime: String, file: File, onBytes: (Long) -> Unit): String? {
+        mediaHashCache[fname]?.let {
+            onBytes(file.length())
+            return it
+        }
+        val url = Api.uploadFileDedup(fname, mime, file, onBytes) ?: return null
+        saveMediaHash(fname, url)
+        return url
     }
 
     fun toast(s: String) {
@@ -623,7 +665,8 @@ object App {
             val max = if (kind == "video") 40L * 1024 * 1024 else 10L * 1024 * 1024
             if (blob.bytes.size > max) { toast(if (kind == "video") "Video is too big (max 40 MB)" else "Photo is too big (max 10 MB)"); onDone(false); return@launch }
             val ext = blob.ext.lowercase().replace(Regex("[^a-z0-9]"), "").take(5).ifBlank { "bin" }
-            val url = Api.upload("story_${u.id.take(8)}_${System.currentTimeMillis()}.$ext", blob.mime, blob.bytes)
+            val hash = withContext(Dispatchers.Default) { Api.sha256Hex(blob.bytes) }
+            val url = uploadMediaDedup("story_h_$hash.$ext", blob.mime, blob.bytes)
             val ok = url != null && Api.createStory(u.id, url, kind, caption.trim().ifBlank { null })
             if (ok) { toast("Story shared"); Api.stories()?.let { stories = it } } else toast("Couldn't share story")
             onDone(ok)
@@ -665,7 +708,9 @@ object App {
     fun changeAvatar(bytes: ByteArray, mime: String, ext: String) {
         val u = user ?: return
         scope.launch {
-            val url = Api.upload("avatar_${u.username}_${System.currentTimeMillis()}.$ext", mime, bytes)
+            val hash = withContext(Dispatchers.Default) { Api.sha256Hex(bytes) }
+            val cleanExt = ext.lowercase().replace(Regex("[^a-z0-9]"), "").take(5).ifBlank { "webp" }
+            val url = uploadMediaDedup("avatar_h_$hash.$cleanExt", mime, bytes)
             if (url == null) { toast("Upload failed"); return@launch }
             Api.updateAvatar(u, url)
             saveUser(u.copy(avatarUrl = url))
@@ -994,11 +1039,12 @@ object App {
         scope.launch {
             val bytes = withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { f.readBytes() }.getOrNull() }
             if (bytes == null) { messages = messages.filter { it.id != tid }; toast("Couldn't read recording"); return@launch }
-            val fname = "voice_${u.username}_${System.currentTimeMillis()}.m4a"
+            val hash = withContext(Dispatchers.Default) { Api.sha256Hex(bytes) }
+            val fname = "voice_h_$hash.m4a"
             var url: String? = null; var tries = 0
             while (url == null) {
                 if (user?.id != u.id) return@launch
-                url = Api.upload(fname, "audio/mp4", bytes)
+                url = uploadMediaDedup(fname, "audio/mp4", bytes)
                 if (url == null) { tries++; delay(minOf(2000L * tries, 15_000L)) }
             }
             runCatching { f.delete() }
@@ -1069,16 +1115,17 @@ object App {
                     toast("Image is too big (max 10 MB)")
                     return@launch
                 }
+                val hash = withContext(Dispatchers.Default) { Api.sha256Hex(bytes) }
                 val isGif = mime == "image/gif" || ext == "gif"
-                val prefix = if (isGif) "chat_gif_" else "chat_"
-                val fname = "${prefix}${u.username}_${System.currentTimeMillis()}_$idx.$ext"
+                val prefix = if (isGif) "chat_gif_h_" else "chat_h_"
+                val fname = "$prefix$hash.$ext"
                 var url: String? = null; var tries = 0
                 while (url == null) {
                     if (user?.id != u.id) {
                         if (isLocalFile) runCatching { File(uri.path!!).delete() }
                         return@launch
                     }
-                    url = Api.upload(fname, mime, bytes)
+                    url = uploadMediaDedup(fname, mime, bytes)
                     if (url == null) { tries++; delay(minOf(1500L * tries, 10_000L)) }
                 }
                 if (isLocalFile) runCatching { File(uri.path!!).delete() }
