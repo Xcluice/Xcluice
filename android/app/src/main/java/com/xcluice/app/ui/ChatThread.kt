@@ -27,16 +27,21 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -74,6 +79,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -251,9 +257,9 @@ fun ChatThread(person: ChatUser) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        QUICK.forEach { e ->
+                        QUICK.forEachIndexed { idx, e ->
                             Box(
-                                Modifier.size(44.dp).pressable(true, 0.82f) {
+                                Modifier.size(44.dp).popInDelay(idx * 28L).pressable(true, 0.82f) {
                                     App.react(target.id, e)
                                     selectedIds = emptySet()
                                 }.clip(CircleShape).background(if (e == myEmoji) Color(0x380FADFF) else Glass),
@@ -271,23 +277,34 @@ fun ChatThread(person: ChatUser) {
                 onOpenImage = { viewingImage = it },
                 modifier = Modifier.weight(1f)
             )
-            when {
-                isBlockedByMe -> Row(
-                    Modifier.fillMaxWidth().background(Ink).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    T("You blocked ${person.name}", 14.sp, color = Muted, modifier = Modifier.weight(1f))
-                    Box(Modifier.pressable(true, 0.92f) { App.unblockContact(person.uid, person.name) }.clip(CircleShape).background(Color.White).padding(horizontal = 16.dp, vertical = 9.dp)) {
-                        T("Unblock", 13.sp, FontWeight.Bold, Color.Black)
+            val footerState = when {
+                isBlockedByMe -> 1
+                isBlockedByThem -> 2
+                else -> 0
+            }
+            AnimatedContent(
+                targetState = footerState,
+                transitionSpec = { (fadeIn(tween(200)) + slideInVertically(tween(240, easing = OutExpo)) { it / 3 }) togetherWith fadeOut(tween(140)) },
+                label = "footer"
+            ) { st ->
+                when (st) {
+                    1 -> Row(
+                        Modifier.fillMaxWidth().background(Ink).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        T("You blocked ${person.name}", 14.sp, color = Muted, modifier = Modifier.weight(1f))
+                        Box(Modifier.pressable(true, 0.92f) { App.unblockContact(person.uid, person.name) }.clip(CircleShape).background(Color.White).padding(horizontal = 16.dp, vertical = 9.dp)) {
+                            T("Unblock", 13.sp, FontWeight.Bold, Color.Black)
+                        }
                     }
+                    2 -> Row(
+                        Modifier.fillMaxWidth().background(Ink).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        T("You can't message ${person.name}", 14.sp, color = Muted, align = TextAlign.Center)
+                    }
+                    else -> Composer(onPickImages = { uris -> if (uris.isNotEmpty()) draftImages = uris })
                 }
-                isBlockedByThem -> Row(
-                    Modifier.fillMaxWidth().background(Ink).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
-                ) {
-                    T("You can't message ${person.name}", 14.sp, color = Muted, align = TextAlign.Center)
-                }
-                else -> Composer(onPickImages = { uris -> if (uris.isNotEmpty()) draftImages = uris })
             }
         }
 
@@ -347,14 +364,26 @@ private fun SelectionHeader(selected: List<Msg>, meId: String, onClear: () -> Un
             contentAlignment = Alignment.Center
         ) { Glyph(G.CLOSE, 18.dp, Color.White, sw = 2.4f) }
         Spacer(Modifier.width(4.dp))
-        T("${selected.size}", 18.sp, FontWeight.Bold, Color.White, modifier = Modifier.weight(1f))
-        if (single != null) {
+        AnimatedContent(
+            targetState = selected.size,
+            transitionSpec = {
+                val up = targetState > initialState
+                (slideInVertically(tween(180)) { if (up) it else -it } + fadeIn(tween(150))) togetherWith
+                    (slideOutVertically(tween(150)) { if (up) -it else it } + fadeOut(tween(120)))
+            },
+            modifier = Modifier.weight(1f),
+            label = "selCnt"
+        ) { cnt ->
+            T("$cnt", 18.sp, FontWeight.Bold, Color.White)
+        }
+        AnimatedVisibility(single != null, enter = scaleIn(tween(180), 0.7f) + fadeIn(), exit = scaleOut(tween(120), 0.7f) + fadeOut()) {
+            val s = single ?: return@AnimatedVisibility
             Box(
-                Modifier.size(38.dp).pressable(true, 0.86f) { App.reply = single; onClear() }.clip(CircleShape).background(Glass),
+                Modifier.size(38.dp).pressable(true, 0.86f) { App.reply = s; onClear() }.clip(CircleShape).background(Glass),
                 contentAlignment = Alignment.Center
             ) { Glyph(G.REPLY, 19.dp, Color.White) }
         }
-        if (copyable.isNotEmpty()) {
+        AnimatedVisibility(copyable.isNotEmpty(), enter = scaleIn(tween(180), 0.7f) + fadeIn(), exit = scaleOut(tween(120), 0.7f) + fadeOut()) {
             Box(
                 Modifier.size(38.dp).pressable(true, 0.86f) {
                     val out = if (copyable.size == 1) copyable.first().second
@@ -366,7 +395,7 @@ private fun SelectionHeader(selected: List<Msg>, meId: String, onClear: () -> Un
                 contentAlignment = Alignment.Center
             ) { Glyph(G.COPY, 19.dp, Color.White) }
         }
-        if (allMine) {
+        AnimatedVisibility(allMine, enter = scaleIn(tween(180), 0.7f) + fadeIn(), exit = scaleOut(tween(120), 0.7f) + fadeOut()) {
             Box(
                 Modifier.size(38.dp).pressable(true, 0.86f) {
                     val count = selected.size
@@ -418,12 +447,25 @@ private fun ThreadHeader(person: ChatUser) {
                 T(person.name, 17.sp, FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f, fill = false), spacing = (-0.1).sp)
                 if (App.isVerified(person.uid, person.email)) Tick(14.dp)
             }
+            val statusKey = when {
+                person.uid in App.blocked -> "blocked"
+                typing -> "typing"
+                active -> "active"
+                age < 86_400_000L -> "ago:${com.xcluice.app.data.agoShort(parseMs(u?.lastActive))}"
+                else -> ""
+            }
             Box(Modifier.height(16.dp)) {
-                when {
-                    person.uid in App.blocked -> T("Blocked", 12.sp, color = Muted)
-                    typing -> TypingDots()
-                    active -> T("Active now", 12.sp, color = Green)
-                    age < 86_400_000L -> T("Active ${com.xcluice.app.data.agoShort(parseMs(u?.lastActive))} ago", 12.sp, color = Muted)
+                AnimatedContent(
+                    targetState = statusKey,
+                    transitionSpec = { (slideInVertically(tween(200)) { it / 2 } + fadeIn(tween(180))) togetherWith (slideOutVertically(tween(150)) { -it / 2 } + fadeOut(tween(140))) },
+                    label = "hdrSt"
+                ) { st ->
+                    when {
+                        st == "blocked" -> T("Blocked", 12.sp, color = Muted)
+                        st == "typing" -> TypingDots()
+                        st == "active" -> T("Active now", 12.sp, color = Green)
+                        st.startsWith("ago:") -> T("Active ${st.removePrefix("ago:")} ago", 12.sp, color = Muted)
+                    }
                 }
             }
         }
@@ -467,6 +509,13 @@ private fun ThreadMessages(
     val scope = rememberCoroutineScope()
     var prevSize by remember { mutableIntStateOf(0) }
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
+    val showJumpDown by remember {
+        derivedStateOf {
+            val li = state.layoutInfo
+            val lastVisible = li.visibleItemsInfo.lastOrNull()?.index ?: 0
+            li.totalItemsCount > 4 && lastVisible < li.totalItemsCount - 3
+        }
+    }
 
     LaunchedEffect(items.size) {
         if (items.isNotEmpty()) {
@@ -502,39 +551,58 @@ private fun ThreadMessages(
         return
     }
 
-    LazyColumn(modifier.fillMaxWidth(), state = state) {
-        itemsIndexed(items, key = { _, it -> it.key }) { _, it ->
-            when (it) {
-                is TItem.Day -> Box(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.clip(CircleShape).background(Glass).padding(horizontal = 12.dp, vertical = 4.dp)) {
-                        T(it.label, 12.sp, FontWeight.SemiBold, Muted)
+    Box(modifier.fillMaxWidth()) {
+        LazyColumn(Modifier.fillMaxSize(), state = state) {
+            itemsIndexed(items, key = { _, it -> it.key }) { _, it ->
+                when (it) {
+                    is TItem.Day -> Box(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.clip(CircleShape).background(Glass).padding(horizontal = 12.dp, vertical = 4.dp)) {
+                            T(it.label, 12.sp, FontWeight.SemiBold, Muted)
+                        }
                     }
-                }
-                is TItem.Head -> Row(
-                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 3.dp),
-                    horizontalArrangement = if (it.isMe) Arrangement.End else Arrangement.Start
-                ) {
-                    if (!it.isMe) {
-                        T(it.m.name.uppercase(), 11.5f.sp, FontWeight.ExtraBold, Color(0xFF0FADFF), spacing = 0.6.sp)
-                        Spacer(Modifier.width(8.dp))
+                    is TItem.Head -> Row(
+                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 3.dp),
+                        horizontalArrangement = if (it.isMe) Arrangement.End else Arrangement.Start
+                    ) {
+                        if (!it.isMe) {
+                            T(it.m.name.uppercase(), 11.5f.sp, FontWeight.ExtraBold, Color(0xFF0FADFF), spacing = 0.6.sp)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        T(fmtClock(it.m.createdMs), 11.sp, color = Color(0xFF6B6B70))
                     }
-                    T(fmtClock(it.m.createdMs), 11.sp, color = Color(0xFF6B6B70))
+                    is TItem.Bubble -> BubbleRow(
+                        m = it.m,
+                        isMe = it.isMe,
+                        byId = byId,
+                        rs = rxBy[it.m.id].orEmpty(),
+                        me = App.user?.id ?: "",
+                        selected = it.m.id in selectedIds,
+                        selecting = selecting,
+                        onToggleSelect = { onToggleSelect(it.m.id) },
+                        onOpenImage = { onOpenImage(it.m) },
+                        onJump = { jumpTo(it) }
+                    )
                 }
-                is TItem.Bubble -> BubbleRow(
-                    m = it.m,
-                    isMe = it.isMe,
-                    byId = byId,
-                    rs = rxBy[it.m.id].orEmpty(),
-                    me = App.user?.id ?: "",
-                    selected = it.m.id in selectedIds,
-                    selecting = selecting,
-                    onToggleSelect = { onToggleSelect(it.m.id) },
-                    onOpenImage = { onOpenImage(it.m) },
-                    onJump = { jumpTo(it) }
-                )
+            }
+            item(key = "pad") { Spacer(Modifier.height(10.dp)) }
+        }
+        AnimatedVisibility(
+            visible = showJumpDown,
+            enter = scaleIn(spring(0.65f, Spring.StiffnessMedium), 0.7f) + fadeIn(tween(160)) + slideInVertically(tween(200)) { it / 2 },
+            exit = scaleOut(tween(130), 0.7f) + fadeOut(tween(130)) + slideOutVertically(tween(140)) { it / 2 },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 12.dp)
+        ) {
+            Box(
+                Modifier.size(38.dp).pressable(true, 0.86f) {
+                    scope.launch { if (items.isNotEmpty()) state.animateScrollToItem(items.lastIndex) }
+                }.clip(CircleShape).background(Panel2).border(1.dp, Hair, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(Modifier.graphicsLayer { rotationZ = -90f }) {
+                    Glyph(G.BACK, 18.dp, Color.White, sw = 2.4f)
+                }
             }
         }
-        item(key = "pad") { Spacer(Modifier.height(10.dp)) }
     }
 }
 
@@ -754,12 +822,18 @@ private fun ImageDraftOverlay(
 
     Box(Modifier.fillMaxSize().background(Color.Black).blockTouches()) {
         // Full-screen preview
-        AsyncImage(
-            model = current,
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize().padding(top = 64.dp, bottom = 120.dp)
-        )
+        AnimatedContent(
+            targetState = current,
+            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+            label = "draftImg"
+        ) { imgUri ->
+            AsyncImage(
+                model = imgUri,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(top = 64.dp, bottom = 120.dp)
+            )
+        }
 
         // Top bar
         Row(
@@ -808,8 +882,10 @@ private fun ImageDraftOverlay(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
                     itemsIndexed(uris) { i, u ->
                         val active = i == safeIdx
+                        val thScale by animateFloatAsState(if (active) 1.06f else 0.94f, spring(0.65f, 500f), label = "thS")
                         Box(
                             Modifier.size(54.dp)
+                                .graphicsLayer { scaleX = thScale; scaleY = thScale }
                                 .clip(RoundedCornerShape(10.dp))
                                 .border(if (active) 2.dp else 1.dp, if (active) Color.White else Hair, RoundedCornerShape(10.dp))
                                 .pressable(true, 0.92f) { idx = i }
@@ -830,7 +906,7 @@ private fun ImageDraftOverlay(
                     decorationBox = { inner ->
                         Box(
                             Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp))
-                                .background(Color(0xFF1C1C1E)).border(1.dp, Hair, RoundedCornerShape(22.dp))
+                                .background(Color(0xFF1C1C1E))
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
@@ -855,7 +931,7 @@ private fun ChatImageViewer(msg: Msg, onClose: () -> Unit) {
     BackHandler(true) { onClose() }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var scale by remember { mutableFloatStateOf(1f) }
+    val scaleAnim = remember { Animatable(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     var chrome by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
@@ -952,8 +1028,8 @@ private fun ChatImageViewer(msg: Msg, onClose: () -> Unit) {
         Modifier.fillMaxSize().background(Color.Black).blockTouches()
             .pointerInput(Unit) {
                 detectTransformGestures { _, offset, zoom, _ ->
-                    val next = (scale * zoom).coerceIn(1f, 4f)
-                    scale = next
+                    val next = (scaleAnim.value * zoom).coerceIn(1f, 4f)
+                    scope.launch { scaleAnim.snapTo(next) }
                     pan = if (next <= 1.01f) Offset.Zero else pan + offset
                 }
             }
@@ -961,22 +1037,29 @@ private fun ChatImageViewer(msg: Msg, onClose: () -> Unit) {
                 detectTapGestures(
                     onTap = { chrome = !chrome },
                     onDoubleTap = {
-                        if (scale > 1.2f) { scale = 1f; pan = Offset.Zero } else { scale = 2.5f }
+                        scope.launch {
+                            if (scaleAnim.value > 1.2f) {
+                                pan = Offset.Zero
+                                scaleAnim.animateTo(1f, spring(0.75f, Spring.StiffnessMediumLow))
+                            } else {
+                                scaleAnim.animateTo(2.5f, spring(0.75f, Spring.StiffnessMediumLow))
+                            }
+                        }
                     }
                 )
             }
     ) {
         AsyncImage(
             model = src,
-            contentDescription = msg.imageCaption.ifBlank { "Photo" },
+            contentDescription = msg.imageCaption.ifBlank { if (msg.isGif) "GIF" else "Photo" },
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize().graphicsLayer {
-                scaleX = scale; scaleY = scale
+                scaleX = scaleAnim.value; scaleY = scaleAnim.value
                 translationX = pan.x; translationY = pan.y
             }
         )
 
-        AnimatedVisibility(chrome, enter = fadeIn(tween(150)), exit = fadeOut(tween(150)), modifier = Modifier.align(Alignment.TopCenter)) {
+        AnimatedVisibility(chrome, enter = fadeIn(tween(150)) + slideInVertically(tween(200)) { -it / 2 }, exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it / 2 }, modifier = Modifier.align(Alignment.TopCenter)) {
             Row(
                 Modifier.fillMaxWidth().background(Color(0x99000000)).statusBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1004,7 +1087,8 @@ private fun ChatImageViewer(msg: Msg, onClose: () -> Unit) {
 
         AnimatedVisibility(
             chrome && msg.imageCaption.isNotBlank(),
-            enter = fadeIn(tween(150)), exit = fadeOut(tween(150)),
+            enter = fadeIn(tween(150)) + slideInVertically(tween(200)) { it / 2 },
+            exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { it / 2 },
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             Box(
@@ -1025,6 +1109,15 @@ private fun Modifier.alpha05(temp: Boolean): Modifier = if (temp) this.graphicsL
 private fun Modifier.popIn(): Modifier = composed {
     val a = remember { Animatable(0f) }
     LaunchedEffect(Unit) { a.animateTo(1f, spring(0.45f, 520f)) }
+    this.graphicsLayer { scaleX = a.value; scaleY = a.value; alpha = a.value.coerceIn(0f, 1f) }
+}
+
+private fun Modifier.popInDelay(delayMs: Long): Modifier = composed {
+    val a = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        if (delayMs > 0L) delay(delayMs)
+        a.animateTo(1f, spring(0.5f, 520f))
+    }
     this.graphicsLayer { scaleX = a.value; scaleY = a.value; alpha = a.value.coerceIn(0f, 1f) }
 }
 
@@ -1076,7 +1169,15 @@ private fun VoiceBubble(m: Msg, isMe: Boolean) {
             Modifier.size(36.dp).pressable(true, 0.86f) { VoicePlayer.toggle(m.id, m.audioUrl) }
                 .clip(CircleShape).background(if (isMe) Color.White else Color(0xFF0FADFF)),
             contentAlignment = Alignment.Center
-        ) { Glyph(if (playing) G.PAUSE else G.PLAY, 16.dp, if (isMe) Color(0xFF0A8FD6) else Color.White) }
+        ) {
+            AnimatedContent(
+                targetState = playing,
+                transitionSpec = { (scaleIn(tween(150), 0.6f) + fadeIn(tween(140))) togetherWith (scaleOut(tween(110), 0.6f) + fadeOut(tween(110))) },
+                label = "vp"
+            ) { pl ->
+                Glyph(if (pl) G.PAUSE else G.PLAY, 16.dp, if (isMe) Color(0xFF0A8FD6) else Color.White)
+            }
+        }
         val phase = if (playing) {
             val t = rememberInfiniteTransition(label = "wv")
             val ph by t.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(700, easing = LinearEasing)), label = "ph")
@@ -1147,7 +1248,7 @@ private fun Composer(onPickImages: (List<Uri>) -> Unit) {
     }
     fun send() { App.sendText(text); text = "" }
 
-    val ring by animateColorAsState(if (focused) Color(0x730FADFF) else Color.Transparent, tween(200), label = "ring")
+    val inputBg by animateColorAsState(if (focused) Color(0xFF232326) else Glass, tween(200), label = "inBg")
 
     Column(
         Modifier.fillMaxWidth().background(Ink.copy(alpha = 0.96f))
@@ -1181,8 +1282,7 @@ private fun Composer(onPickImages: (List<Uri>) -> Unit) {
             if (!rec) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
-                        Modifier.weight(1f).heightIn(min = 42.dp).clip(RoundedCornerShape(21.dp)).background(Glass)
-                            .border(2.dp, ring, RoundedCornerShape(21.dp))
+                        Modifier.weight(1f).heightIn(min = 42.dp).clip(RoundedCornerShape(21.dp)).background(inputBg)
                             .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1257,7 +1357,11 @@ private fun Composer(onPickImages: (List<Uri>) -> Unit) {
                             Modifier.size(34.dp).pressable(true, 0.85f) { galleryPicker.launch("image/*") }.clip(CircleShape),
                             contentAlignment = Alignment.Center
                         ) { Glyph(G.IMAGE, 20.dp, Soft) }
-                        if (text.isEmpty()) {
+                        AnimatedVisibility(
+                            visible = text.isEmpty(),
+                            enter = expandHorizontally(tween(180)) + scaleIn(tween(180), 0.7f) + fadeIn(tween(160)),
+                            exit = shrinkHorizontally(tween(150)) + scaleOut(tween(130), 0.7f) + fadeOut(tween(120))
+                        ) {
                             Box(
                                 Modifier.size(34.dp).pressable(true, 0.85f) { launchCamera() }.clip(CircleShape),
                                 contentAlignment = Alignment.Center

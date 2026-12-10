@@ -93,7 +93,7 @@ private fun Marquee(text: String, reverse: Boolean, sizeSp: Int, millis: Int, mo
 @Composable
 private fun Field(value: String, onChange: (String) -> Unit, hint: String, password: Boolean, last: Boolean, onDone: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val border by animateColorAsState(if (focused) Color.White else Hair, tween(220), label = "b")
+    val bg by animateColorAsState(if (focused) Color(0xFF232326) else Glass2, tween(200), label = "b")
     BasicTextField(
         value = value,
         onValueChange = onChange,
@@ -115,8 +115,7 @@ private fun Field(value: String, onChange: (String) -> Unit, hint: String, passw
                     .fillMaxWidth()
                     .height(58.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .background(Glass2)
-                    .border(1.5.dp, border, RoundedCornerShape(18.dp))
+                    .background(bg)
                     .padding(horizontal = 18.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
@@ -211,13 +210,25 @@ fun AuthScreen() {
                     .background(Color.White),
                 contentAlignment = Alignment.Center
             ) {
-                if (busy) Spinner(26.dp, Color.Black)
-                else T(if (register) "Create account" else "Sign in", 17.sp, FontWeight.Bold, Color.Black)
+                AnimatedContent(
+                    targetState = busy to register,
+                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                    label = "sub"
+                ) { (b, r) ->
+                    if (b) Spinner(26.dp, Color.Black)
+                    else T(if (r) "Create account" else "Sign in", 17.sp, FontWeight.Bold, Color.Black)
+                }
             }
             Spacer(Modifier.height(18.dp))
             Box(Modifier.enter(5).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Box(Modifier.pressable(true, 0.94f) { register = !register; err = null }.padding(8.dp)) {
-                    T(if (register) "Already have an account?  Sign in" else "New here?  Create account", 14.5f.sp, FontWeight.SemiBold, Soft)
+                    AnimatedContent(
+                        targetState = register,
+                        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) },
+                        label = "tog"
+                    ) { r ->
+                        T(if (r) "Already have an account?  Sign in" else "New here?  Create account", 14.5f.sp, FontWeight.SemiBold, Soft)
+                    }
                 }
             }
             Box(Modifier.enter(6).fillMaxWidth(), contentAlignment = Alignment.Center) {

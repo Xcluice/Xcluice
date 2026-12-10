@@ -110,7 +110,7 @@ fun InputBox(
     keyboard: KeyboardType = KeyboardType.Text
 ) {
     var focused by remember { mutableStateOf(false) }
-    val border by animateColorAsState(if (focused) Color.White else Hair, tween(200), label = "ib")
+    val bg by animateColorAsState(if (focused) Color(0xFF232326) else Glass2, tween(200), label = "ib")
     BasicTextField(
         value = value, onValueChange = { if (it.length <= maxLen) onChange(it) }, singleLine = singleLine,
         textStyle = TextStyle(color = Color.White, fontSize = 16.sp), cursorBrush = SolidColor(Color.White),
@@ -119,8 +119,8 @@ fun InputBox(
         modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
         decorationBox = { inner ->
             Box(
-                Modifier.fillMaxWidth().heightIn(min = minHeight).clip(RoundedCornerShape(16.dp)).background(Glass2)
-                    .border(1.5.dp, border, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
+                Modifier.fillMaxWidth().heightIn(min = minHeight).clip(RoundedCornerShape(16.dp)).background(bg)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart
             ) {
                 if (value.isEmpty()) T(hint, 16.sp, color = Muted)

@@ -38,9 +38,9 @@ jobs:
           tag_name: android-build-${{ github.run_number }}
           name: Xcluice app build ${{ github.run_number }}
           body: |
-            - Borderless chat images, GIFs & stickers with clean rounded edges
-            - Much faster image & GIF sending with instant 0 ms local preview and compact WebP compression
-            - Gboard GIFs, stickers & animated playback (Android 8.0+ compatible)
+            - Borderless text input boxes across chat, captions, forms, and sign-in with smooth focus fill transitions
+            - Richer chat animations: animated header status, rolling selection counter, staggered quick reactions, floating scroll-to-bottom button, animated camera toggle, voice play/pause morph, spring double-tap zoom, and sliding viewer bars
+            - Borderless images & GIFs with fast WebP compression and instant 0 ms local preview
           files: |
             Xcluice.apk
       - name: Collect errors
