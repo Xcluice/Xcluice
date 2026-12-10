@@ -15,11 +15,12 @@ import okhttp3.WebSocketListener
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Minimal Supabase Realtime (Phoenix) client for instant chat broadcast, typing, and postgres_changes. */
+/** Minimal Supabase Realtime (Phoenix) client for instant chat broadcast, typing, block sync, and postgres_changes. */
 class Realtime(
     private val onTyping: (fromUid: String, toUid: String) -> Unit,
     private val onChange: (table: String) -> Unit = {},
-    private val onMessage: (Msg) -> Unit = {}
+    private val onMessage: (Msg) -> Unit = {},
+    private val onBlock: (fromUid: String, targetUid: String, blocked: Boolean) -> Unit = { _, _, _ -> }
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var ws: WebSocket? = null
@@ -82,7 +83,8 @@ class Realtime(
                         .put("presence", JSONObject().put("key", ""))
                         .put("postgres_changes", org.json.JSONArray()
                             .put(JSONObject().put("event", "INSERT").put("schema", "public").put("table", "chat_messages"))
-                            .put(JSONObject().put("event", "*").put("schema", "public").put("table", "chat_reactions"))))
+                            .put(JSONObject().put("event", "*").put("schema", "public").put("table", "chat_reactions"))
+                            .put(JSONObject().put("event", "*").put("schema", "public").put("table", "chat_blocks"))))
                 if (accessToken != null) cfg.put("access_token", accessToken)
                 val msg = JSONObject().put("topic", topic).put("event", "phx_join")
                     .put("payload", cfg).put("ref", "1").put("join_ref", "1")
@@ -113,6 +115,8 @@ class Realtime(
                         } else if (bev == "chat_msg") {
                             val id = d.optLong("id", 0L)
                             parseRecord(d, temp = id <= 0L)?.let { onMessage(it) }
+                        } else if (bev == "block_update") {
+                            onBlock(d.optString("uid"), d.optString("target"), d.optBoolean("blocked", true))
                         }
                     }
                 }
@@ -146,6 +150,14 @@ class Realtime(
     fun sendTyping(fromUid: String, toUid: String) {
         val inner = JSONObject().put("type", "broadcast").put("event", "typing")
             .put("payload", JSONObject().put("uid", fromUid).put("to_uid", toUid))
+        val m = JSONObject().put("topic", topic).put("event", "broadcast")
+            .put("payload", inner).put("ref", nextRef())
+        runCatching { ws?.send(m.toString()) }
+    }
+
+    fun sendBlockUpdate(fromUid: String, targetUid: String, blocked: Boolean) {
+        val inner = JSONObject().put("type", "broadcast").put("event", "block_update")
+            .put("payload", JSONObject().put("uid", fromUid).put("target", targetUid).put("blocked", blocked))
         val m = JSONObject().put("topic", topic).put("event", "broadcast")
             .put("payload", inner).put("ref", nextRef())
         runCatching { ws?.send(m.toString()) }

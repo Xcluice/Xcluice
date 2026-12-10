@@ -38,8 +38,19 @@ class XPushService : FirebaseMessagingService() {
         val d = m.data
         val id = d["id"]?.toLongOrNull()
         when (d["type"]) {
-            "message" -> if (id == null || App.advanceMsgMark(id)) {
-                if (!App.foreground) Notifier.messages(applicationContext, listOf((d["title"] ?: "New message") to (d["body"] ?: "")))
+            "message" -> {
+                val senderUid = d["uid"] ?: d["sender_uid"] ?: d["from_uid"]
+                val title = d["title"] ?: "New message"
+                val isBlockedSender = (senderUid != null && senderUid in App.blocked) ||
+                    (senderUid == null && App.chatUsers.any { it.uid in App.blocked && it.name.equals(title, true) })
+                if (isBlockedSender) {
+                    if (id != null) App.advanceMsgMark(id)
+                    return
+                }
+                if (id == null || App.advanceMsgMark(id)) {
+                    val body = formatMsgBody(d["body"] ?: "")
+                    if (!App.foreground) Notifier.messages(applicationContext, listOf(title to body))
+                }
             }
             "post" -> if (id == null || App.advancePostMark(id)) {
                 if (!App.foreground) Notifier.postText(applicationContext, d["title"] ?: "New post", d["body"] ?: "")

@@ -82,7 +82,21 @@ data class Msg(
         get() = text.removePrefix("[AUDIO::").removeSuffix("]").substringBefore("#d=")
     val audioDur: Int
         get() = text.substringAfter("#d=", "").removeSuffix("]").toIntOrNull() ?: 0
-    val preview: String get() = if (isAudio) "🎤 Voice message" else text
+    val isImage: Boolean get() = text.startsWith("[IMG::") && text.indexOf(']') > 6
+    val imageUrl: String
+        get() = if (isImage) text.substring(6, text.indexOf(']')) else ""
+    val imageCaption: String
+        get() = if (isImage) text.substring(text.indexOf(']') + 1).trim() else ""
+    val preview: String get() = formatMsgBody(text)
+}
+
+fun formatMsgBody(raw: String): String = when {
+    raw.startsWith("[AUDIO::") -> "🎤 Voice message"
+    raw.startsWith("[IMG::") && raw.indexOf(']') > 6 -> {
+        val cap = raw.substring(raw.indexOf(']') + 1).trim()
+        if (cap.isNotBlank()) "📷 $cap" else "📷 Photo"
+    }
+    else -> raw
 }
 
 data class Reaction(val messageId: Long, val uid: String, val emoji: String)

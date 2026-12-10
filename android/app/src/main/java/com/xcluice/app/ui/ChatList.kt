@@ -121,11 +121,15 @@ private fun ChatList() {
     val users = App.chatUsers
     val msgs = App.messages
     val reads = App.readMap
+    val blocked = App.blocked
+    val blockedBy = App.blockedBy
+    val blockedAt = App.blockedAt
     val bucket = App.tick / 15000L
-    val rows = remember(users, msgs, reads, q, bucket) {
+    val rows = remember(users, msgs, reads, q, bucket, blocked, blockedBy, blockedAt) {
         val now = System.currentTimeMillis()
         val latest = HashMap<String, Msg>()
         for (m in msgs) {
+            if (App.isBlockedMsg(m)) continue
             val to = m.toUid ?: continue
             val peer = if (m.uid == me.id) to else if (to == me.id) m.uid else continue
             latest[peer] = m
@@ -134,9 +138,11 @@ private fun ChatList() {
             val last: Msg? = latest[u.uid]
             val lastTs = last?.createdMs ?: 0L
             val fromThem = last != null && last.uid == u.uid
-            val unread = fromThem && lastTs > (reads[u.uid] ?: 0L) && u.uid !in App.blocked
+            val isBlk = u.uid in blocked || u.uid in blockedBy
+            val unread = fromThem && lastTs > (reads[u.uid] ?: 0L) && !isBlk
             val act = parseMs(u.lastActive)
-            ChatRow(u, last, lastTs, fromThem, unread, u.lastActive != null && now - act < 60_000, act)
+            val active = !isBlk && u.lastActive != null && now - act < 60_000
+            ChatRow(u, last, lastTs, fromThem, unread, active, if (isBlk) 0L else act)
         }.filter { q.isBlank() || it.u.name.lowercase().contains(q.trim().lowercase()) }
             .sortedWith(compareByDescending<ChatRow> { it.unread }.thenByDescending { it.lastTs }.thenByDescending { it.act })
     }
@@ -220,6 +226,7 @@ private fun ChatList() {
 @Composable
 private fun ChatRowView(r: ChatRow, index: Int) {
     val u = r.u
+    val isBlocked = u.uid in App.blocked
     Row(
         Modifier.fillMaxWidth().enter(index.coerceAtMost(12), 18.dp)
             .pressable(true, 0.97f) { App.openThread(u) }
@@ -256,15 +263,22 @@ private fun ChatRowView(r: ChatRow, index: Int) {
             Spacer(Modifier.height(3.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val last = r.last
-                if (last == null) {
+                if (isBlocked) {
+                    T("Blocked", 13.5f.sp, color = Muted, maxLines = 1)
+                } else if (last == null) {
                     if (r.activeNow) { Dot(7.dp, Green); T("Active now", 13.5f.sp, color = Muted, maxLines = 1) }
                     else T("Tap to chat", 13.5f.sp, color = Muted, maxLines = 1)
                 } else {
-                    val label = if (r.u.uid in App.blocked) "Blocked" else if (r.unread) "New Chat" else if (r.fromThem) "Received" else "Sent"
+                    val label = if (r.unread) "New Chat" else if (r.fromThem) "Received" else "Sent"
+                    val mediaSuffix = when {
+                        last.isAudio -> " · Voice"
+                        last.isImage -> " · Photo"
+                        else -> ""
+                    }
                     if (r.unread) Dot(8.dp, Color(0xFF0FADFF))
                     else Glyph(if (r.fromThem) G.CHAT else G.SEND, 14.dp, Muted, sw = 2.2f)
                     T(
-                        label + if (last.isAudio) " · Voice" else "", 13.5f.sp,
+                        label + mediaSuffix, 13.5f.sp,
                         if (r.unread) FontWeight.SemiBold else FontWeight.Normal,
                         if (r.unread) Color(0xFF0FADFF) else Muted, maxLines = 1
                     )

@@ -122,7 +122,8 @@ private fun ProfileBody(who: Who, own: Boolean, onClose: (() -> Unit)?) {
     val isAdminRole = role.equals("admin", true)
     val chatUser = App.chatUsers.firstOrNull { it.email.equals(email, true) || (id.isNotBlank() && it.uid == id) }
     val following = id.isNotBlank() && App.isFollowing(id)
-    val hasStory = id.isNotBlank() && App.storiesOf(id).isNotEmpty()
+    val isBlockedEither = !own && id.isNotBlank() && App.isBlockedEither(id)
+    val hasStory = !isBlockedEither && id.isNotBlank() && App.storiesOf(id).isNotEmpty()
     val joined = remember(pr.joined) { pr.joined?.let { runCatching { java.text.SimpleDateFormat("MMMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(com.xcluice.app.data.parseMs(it))) }.getOrNull() } }
 
     Box(Modifier.fillMaxSize().background(Color.Black).blockTouches()) {
@@ -137,7 +138,7 @@ private fun ProfileBody(who: Who, own: Boolean, onClose: (() -> Unit)?) {
                     Box(Modifier.enter(0).pressable(true, 0.94f) {
                         if (hasStory) App.openStories(listOf(id), 0, 0) else if (own) addStory()
                     }, contentAlignment = Alignment.Center) {
-                        StoryRing(id.ifBlank { null }, 128.dp) {
+                        StoryRing(if (isBlockedEither) null else id.ifBlank { null }, 128.dp) {
                             Avatar(photo, email.ifBlank { name }, if (hasStory) 114.dp else 124.dp, if (hasStory) Modifier else Modifier.border(2.dp, Color.White, CircleShape))
                         }
                     }
@@ -194,9 +195,10 @@ private fun ProfileBody(who: Who, own: Boolean, onClose: (() -> Unit)?) {
                         }
                         if (!own && App.user != null && id.isNotBlank()) {
                             val isB = id in App.blocked
-                            val nm = chatUser?.name ?: "this user"
+                            val nm = chatUser?.name ?: name.ifBlank { "this user" }
                             BtnGhost(if (isB) "Unblock" else "Block", Modifier.weight(1f)) {
-                                if (isB) App.unblockContact(id, nm) else App.ask("Block $nm? You won't get their messages or notifications.", "Block", true) { App.blockContact(id, nm) }
+                                if (isB) App.unblockContact(id, nm)
+                                else App.ask("Block $nm? They won't be able to message you, see your active status, or notify you.", "Block", true) { App.blockContact(id, nm) }
                             }
                         }
                         if (own) {

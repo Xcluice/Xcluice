@@ -528,9 +528,27 @@ object Api {
         return Triple(o.optInt("min_version_code", 0), o.optString("apk_url", ""), o.optString("message", ""))
     }
 
-    suspend fun blocks(uid: String): Set<String>? {
-        val a = getArr("/rest/v1/chat_blocks?uid=eq.${enc(uid)}&select=blocked_uid") ?: return null
-        return (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("blocked_uid") }.toSet()
+    suspend fun blocks(uid: String): Map<String, Long>? {
+        val a = getArr("/rest/v1/chat_blocks?uid=eq.${enc(uid)}&select=blocked_uid,created_at")
+            ?: getArr("/rest/v1/chat_blocks?uid=eq.${enc(uid)}&select=blocked_uid")
+            ?: return null
+        val out = HashMap<String, Long>()
+        for (i in 0 until a.length()) {
+            val o = a.optJSONObject(i) ?: continue
+            val b = o.str("blocked_uid") ?: continue
+            if (b.isNotBlank()) out[b] = parseMs(o.str("created_at"))
+        }
+        return out
+    }
+
+    suspend fun blockedBy(uid: String): Set<String>? {
+        val a = getArr("/rest/v1/chat_blocks?blocked_uid=eq.${enc(uid)}&select=uid") ?: return null
+        val out = HashSet<String>()
+        for (i in 0 until a.length()) {
+            val u = a.optJSONObject(i)?.str("uid")
+            if (!u.isNullOrBlank()) out.add(u)
+        }
+        return out
     }
 
     suspend fun blockUser(uid: String, other: String): Boolean =

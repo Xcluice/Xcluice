@@ -38,7 +38,8 @@ jobs:
           tag_name: android-build-${{ github.run_number }}
           name: Xcluice app build ${{ github.run_number }}
           body: |
-            - Rounded floating bottom bar with Material icons; the selected tab is filled
+            - Proper two-way chat blocking: hides post-block messages, active status, typing, stories, and push notifications, and blocks messaging both ways
+            - WhatsApp-style image sharing in chat: pick multiple photos or shoot with camera, preview & add captions, view full-screen with pinch-to-zoom, save to gallery, and share
           files: |
             Xcluice.apk
       - name: Collect errors

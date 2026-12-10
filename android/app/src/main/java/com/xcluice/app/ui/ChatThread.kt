@@ -1,12 +1,19 @@
 package com.xcluice.app.ui
 
 import android.Manifest
+import android.content.ContentValues
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -16,7 +23,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,10 +34,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -39,6 +47,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -49,6 +58,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -59,6 +69,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,9 +77,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.composed
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -79,6 +90,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -92,14 +104,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import coil.compose.AsyncImage
+import com.xcluice.app.data.Api
 import com.xcluice.app.data.ChatUser
 import com.xcluice.app.data.Msg
 import com.xcluice.app.data.Recorder
 import com.xcluice.app.data.VoicePlayer
 import com.xcluice.app.data.parseMs
 import com.xcluice.app.state.App
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -157,6 +175,9 @@ fun ChatThread(person: ChatUser) {
     val msgs = App.threadMessages()
     val rx = App.reactions
     var selectedIds by remember(person.uid) { mutableStateOf<Set<Long>>(emptySet()) }
+    var draftImages by remember(person.uid) { mutableStateOf<List<Uri>>(emptyList()) }
+    var viewingImage by remember(person.uid) { mutableStateOf<Msg?>(null) }
+
     val selectedMsgs = remember(msgs, selectedIds) {
         if (selectedIds.isEmpty()) emptyList() else msgs.filter { it.id in selectedIds }
     }
@@ -187,6 +208,9 @@ fun ChatThread(person: ChatUser) {
         out
     }
 
+    val isBlockedByMe = person.uid in App.blocked
+    val isBlockedByThem = person.uid in App.blockedBy
+
     Box(Modifier.fillMaxSize().background(Color.Black).blockTouches()) {
         Column(Modifier.fillMaxSize()) {
             AnimatedContent(
@@ -205,7 +229,7 @@ fun ChatThread(person: ChatUser) {
                 }
             }
             AnimatedVisibility(
-                visible = selectedMsgs.size == 1 && selectedMsgs.first().id > 0,
+                visible = selectedMsgs.size == 1 && selectedMsgs.first().id > 0 && !isBlockedByMe && !isBlockedByThem,
                 enter = expandVertically(tween(200)) + fadeIn(tween(180)),
                 exit = shrinkVertically(tween(160)) + fadeOut(tween(140))
             ) {
@@ -236,10 +260,11 @@ fun ChatThread(person: ChatUser) {
                 rx = rx,
                 selectedIds = selectedIds,
                 onToggleSelect = { toggleSelect(it) },
+                onOpenImage = { viewingImage = it },
                 modifier = Modifier.weight(1f)
             )
-            if (person.uid in App.blocked) {
-                Row(
+            when {
+                isBlockedByMe -> Row(
                     Modifier.fillMaxWidth().background(Ink).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -248,7 +273,43 @@ fun ChatThread(person: ChatUser) {
                         T("Unblock", 13.sp, FontWeight.Bold, Color.Black)
                     }
                 }
-            } else Composer()
+                isBlockedByThem -> Row(
+                    Modifier.fillMaxWidth().background(Ink).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+                ) {
+                    T("You can't message ${person.name}", 14.sp, color = Muted, align = TextAlign.Center)
+                }
+                else -> Composer(onPickImages = { uris -> if (uris.isNotEmpty()) draftImages = uris })
+            }
+        }
+
+        // WhatsApp-style image preview & caption composer overlay
+        AnimatedVisibility(
+            visible = draftImages.isNotEmpty(),
+            enter = fadeIn(tween(180)) + scaleIn(tween(240, easing = OutExpo), 0.96f),
+            exit = fadeOut(tween(150)) + scaleOut(tween(150), 0.96f)
+        ) {
+            ImageDraftOverlay(
+                uris = draftImages,
+                recipientName = person.name,
+                onUpdateUris = { draftImages = it },
+                onClose = { draftImages = emptyList() },
+                onSend = { uris, cap ->
+                    draftImages = emptyList()
+                    App.sendImages(uris, cap)
+                }
+            )
+        }
+
+        // WhatsApp-style full-screen pinch-to-zoom image viewer
+        AnimatedVisibility(
+            visible = viewingImage != null,
+            enter = fadeIn(tween(180)) + scaleIn(tween(240, easing = OutExpo), 0.94f),
+            exit = fadeOut(tween(150)) + scaleOut(tween(150), 0.96f)
+        ) {
+            viewingImage?.let { imgMsg ->
+                ChatImageViewer(msg = imgMsg, onClose = { viewingImage = null })
+            }
         }
     }
 }
@@ -257,7 +318,13 @@ fun ChatThread(person: ChatUser) {
 private fun SelectionHeader(selected: List<Msg>, meId: String, onClear: () -> Unit) {
     val clip = LocalClipboardManager.current
     val single = selected.singleOrNull()
-    val copyable = selected.filter { !it.isAudio }
+    val copyable = selected.mapNotNull { m ->
+        when {
+            m.isAudio -> null
+            m.isImage -> m.imageCaption.takeIf { it.isNotBlank() }?.let { m.name to it }
+            else -> m.name to m.text
+        }
+    }
     val allMine = selected.isNotEmpty() && selected.all { it.uid == meId && it.id > 0 }
 
     Row(
@@ -282,8 +349,8 @@ private fun SelectionHeader(selected: List<Msg>, meId: String, onClear: () -> Un
         if (copyable.isNotEmpty()) {
             Box(
                 Modifier.size(38.dp).pressable(true, 0.86f) {
-                    val out = if (copyable.size == 1) copyable.first().text
-                    else copyable.joinToString("\n") { "${it.name}: ${it.text}" }
+                    val out = if (copyable.size == 1) copyable.first().second
+                    else copyable.joinToString("\n") { "${it.first}: ${it.second}" }
                     clip.setText(AnnotatedString(out))
                     App.toast(if (copyable.size == 1) "Copied" else "Copied ${copyable.size} messages")
                     onClear()
@@ -310,10 +377,11 @@ private fun SelectionHeader(selected: List<Msg>, meId: String, onClear: () -> Un
 @Composable
 private fun ThreadHeader(person: ChatUser) {
     App.tick // observe 1s tick for active/typing freshness
+    val isBlk = App.isBlockedEither(person.uid)
     val u = App.chatUsers.firstOrNull { it.uid == person.uid }
-    val age = if (u?.lastActive != null) System.currentTimeMillis() - parseMs(u.lastActive) else Long.MAX_VALUE
-    val typing = System.currentTimeMillis() - (App.typingFrom[person.uid] ?: 0L) < 3200L
-    val active = age < 60_000
+    val age = if (!isBlk && u?.lastActive != null) System.currentTimeMillis() - parseMs(u.lastActive) else Long.MAX_VALUE
+    val typing = !isBlk && System.currentTimeMillis() - (App.typingFrom[person.uid] ?: 0L) < 3200L
+    val active = !isBlk && age < 60_000
 
     Row(
         Modifier.fillMaxWidth().background(Ink.copy(alpha = 0.96f)).statusBarsPadding()
@@ -344,6 +412,7 @@ private fun ThreadHeader(person: ChatUser) {
             }
             Box(Modifier.height(16.dp)) {
                 when {
+                    person.uid in App.blocked -> T("Blocked", 12.sp, color = Muted)
                     typing -> TypingDots()
                     active -> T("Active now", 12.sp, color = Green)
                     age < 86_400_000L -> T("Active ${com.xcluice.app.data.agoShort(parseMs(u?.lastActive))} ago", 12.sp, color = Muted)
@@ -383,6 +452,7 @@ private fun ThreadMessages(
     rx: List<com.xcluice.app.data.Reaction>,
     selectedIds: Set<Long>,
     onToggleSelect: (Long) -> Unit,
+    onOpenImage: (Msg) -> Unit,
     modifier: Modifier
 ) {
     val state = rememberLazyListState()
@@ -451,6 +521,7 @@ private fun ThreadMessages(
                     selected = it.m.id in selectedIds,
                     selecting = selecting,
                     onToggleSelect = { onToggleSelect(it.m.id) },
+                    onOpenImage = { onOpenImage(it.m) },
                     onJump = { jumpTo(it) }
                 )
             }
@@ -469,6 +540,7 @@ private fun BubbleRow(
     selected: Boolean,
     selecting: Boolean,
     onToggleSelect: () -> Unit,
+    onOpenImage: () -> Unit,
     onJump: (Long) -> Unit
 ) {
     val pop = remember { !App.renderedIds.contains(m.id) }
@@ -485,9 +557,12 @@ private fun BubbleRow(
     Row(
         Modifier.fillMaxWidth()
             .background(selBg)
-            .pointerInput(m.id, selecting) {
+            .pointerInput(m.id, selecting, m.isImage) {
                 detectTapGestures(
-                    onTap = { if (selecting) onToggleSelect() },
+                    onTap = {
+                        if (selecting) onToggleSelect()
+                        else if (m.isImage) onOpenImage()
+                    },
                     onDoubleTap = { if (!selecting) App.react(m.id, QUICK[0]) else onToggleSelect() },
                     onLongPress = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -514,15 +589,20 @@ private fun BubbleRow(
                         .clip(shape)
                         .then(if (isMe) Modifier.background(Brush.linearGradient(listOf(Color(0xFF0FADFF), Color(0xFF00C7C0)), androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset.Infinite)) else Modifier.background(Glass))
                         .drawBehind { drawRect(flash) }
-                        .alpha05(m.temp)
-                        .padding(if (m.isAudio) PaddingForAudio else PaddingForText)
+                        .alpha05(m.temp && !m.isImage)
+                        .padding(when { m.isImage -> PaddingForImage; m.isAudio -> PaddingForAudio; else -> PaddingForText })
                 ) {
                     Column {
                         val ro = m.replyTo
                         if (ro != null) {
                             val o = byId[ro]
                             Row(
-                                Modifier.padding(bottom = 4.dp).height(IntrinsicSize.Min)
+                                Modifier.padding(
+                                    start = if (m.isImage) 4.dp else 0.dp,
+                                    end = if (m.isImage) 4.dp else 0.dp,
+                                    top = if (m.isImage) 3.dp else 0.dp,
+                                    bottom = 4.dp
+                                ).height(IntrinsicSize.Min)
                                     .clip(RoundedCornerShape(0.dp, 8.dp, 8.dp, 0.dp))
                                     .background(if (isMe) Color(0x29000000) else Glass2)
                                     .pointerInput(ro, selecting) {
@@ -542,9 +622,12 @@ private fun BubbleRow(
                                 }
                             }
                         }
-                        if (m.isAudio) VoiceBubble(m, isMe)
-                        else if (!selecting && firstUrl(m.text) != null) LinkText(m.text, 16.sp, Color.White, lineHeight = 22.sp, linkColor = Color.White)
-                        else T(m.text, 16.sp, color = Color.White, lineHeight = 22.sp)
+                        when {
+                            m.isAudio -> VoiceBubble(m, isMe)
+                            m.isImage -> ImageBubble(m, selecting)
+                            !selecting && firstUrl(m.text) != null -> LinkText(m.text, 16.sp, Color.White, lineHeight = 22.sp, linkColor = Color.White)
+                            else -> T(m.text, 16.sp, color = Color.White, lineHeight = 22.sp)
+                        }
                     }
                 }
                 BurstLayer(m.id, Modifier.align(Alignment.Center))
@@ -570,8 +653,322 @@ private fun BubbleRow(
     }
 }
 
-private val PaddingForText = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 9.dp)
-private val PaddingForAudio = androidx.compose.foundation.layout.PaddingValues(5.dp)
+@Composable
+private fun ImageBubble(m: Msg, selecting: Boolean) {
+    val ctx = LocalContext.current
+    val src: Any = remember(m.imageUrl) { if (m.imageUrl.startsWith("/")) File(m.imageUrl) else m.imageUrl }
+    val model = remember(src) {
+        coil.request.ImageRequest.Builder(ctx).data(src).crossfade(160).build()
+    }
+    val cap = m.imageCaption
+    Column(Modifier.widthIn(min = 180.dp, max = 270.dp)) {
+        Box(
+            Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 300.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF141416))
+        ) {
+            AsyncImage(
+                model = model,
+                contentDescription = cap.ifBlank { "Photo" },
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 300.dp)
+            )
+            if (m.temp) {
+                Box(
+                    Modifier.matchParentSize().background(Color(0x66000000)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape).background(Color(0xAA000000)),
+                        contentAlignment = Alignment.Center
+                    ) { Spinner(22.dp, Color.White) }
+                }
+            }
+            if (cap.isBlank()) {
+                Box(
+                    Modifier.align(Alignment.BottomEnd).padding(7.dp)
+                        .clip(CircleShape).background(Color(0x99000000))
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                ) {
+                    T(fmtClock(m.createdMs), 10.5f.sp, FontWeight.Medium, Color(0xF0FFFFFF))
+                }
+            }
+        }
+        if (cap.isNotBlank()) {
+            Column(Modifier.padding(start = 9.dp, end = 9.dp, top = 6.dp, bottom = 5.dp)) {
+                if (!selecting && firstUrl(cap) != null) LinkText(cap, 15.sp, Color.White, lineHeight = 20.sp, linkColor = Color.White)
+                else T(cap, 15.sp, color = Color.White, lineHeight = 20.sp)
+                Spacer(Modifier.height(2.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    T(fmtClock(m.createdMs), 10.5f.sp, color = Color(0xCCFFFFFF))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImageDraftOverlay(
+    uris: List<Uri>,
+    recipientName: String,
+    onUpdateUris: (List<Uri>) -> Unit,
+    onClose: () -> Unit,
+    onSend: (List<Uri>, String) -> Unit
+) {
+    BackHandler(true) { onClose() }
+    var idx by remember(uris.size) { mutableIntStateOf(0) }
+    val safeIdx = idx.coerceIn(0, (uris.size - 1).coerceAtLeast(0))
+    var caption by remember { mutableStateOf("") }
+    val current = uris.getOrNull(safeIdx) ?: return
+
+    Box(Modifier.fillMaxSize().background(Color.Black).blockTouches()) {
+        // Full-screen preview
+        AsyncImage(
+            model = current,
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize().padding(top = 64.dp, bottom = 120.dp)
+        )
+
+        // Top bar
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp)
+                .align(Alignment.TopCenter),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                Modifier.size(38.dp).pressable(true, 0.86f) { onClose() }.clip(CircleShape).background(Color(0x99000000)),
+                contentAlignment = Alignment.Center
+            ) { Glyph(G.CLOSE, 18.dp, Color.White, sw = 2.4f) }
+            Box(
+                Modifier.clip(CircleShape).background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+                T(
+                    if (uris.size > 1) "$recipientName · ${safeIdx + 1}/${uris.size}" else recipientName,
+                    13.sp, FontWeight.SemiBold, Color.White, maxLines = 1
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            if (uris.size > 1) {
+                Box(
+                    Modifier.size(38.dp).pressable(true, 0.86f) {
+                        val next = uris.toMutableList().apply { removeAt(safeIdx) }
+                        if (next.isEmpty()) onClose()
+                        else {
+                            idx = safeIdx.coerceAtMost(next.lastIndex)
+                            onUpdateUris(next)
+                        }
+                    }.clip(CircleShape).background(Color(0x99000000)),
+                    contentAlignment = Alignment.Center
+                ) { Glyph(G.TRASH, 18.dp, Color.White) }
+            }
+        }
+
+        // Bottom thumbnail strip + WhatsApp-style caption bar
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000), Color.Black)))
+                .navigationBarsPadding().imePadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (uris.size > 1) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    itemsIndexed(uris) { i, u ->
+                        val active = i == safeIdx
+                        Box(
+                            Modifier.size(54.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(if (active) 2.dp else 1.dp, if (active) Color.White else Hair, RoundedCornerShape(10.dp))
+                                .pressable(true, 0.92f) { idx = i }
+                        ) {
+                            AsyncImage(u, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BasicTextField(
+                    value = caption,
+                    onValueChange = { caption = it },
+                    textStyle = TextStyle(color = Color.White, fontSize = 15.5f.sp),
+                    cursorBrush = SolidColor(Color.White),
+                    maxLines = 4,
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { inner ->
+                        Box(
+                            Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp))
+                                .background(Color(0xFF1C1C1E)).border(1.dp, Hair, RoundedCornerShape(22.dp))
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (caption.isEmpty()) T("Add a caption…", 15.5f.sp, color = Muted)
+                            inner()
+                        }
+                    }
+                )
+                Box(
+                    Modifier.size(46.dp).pressable(true, 0.86f) { onSend(uris, caption) }
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(Color(0xFF0FADFF), Color(0xFF00D4C8)), Offset.Zero, Offset.Infinite)),
+                    contentAlignment = Alignment.Center
+                ) { Glyph(G.SEND, 20.dp, Color.White, sw = 2.4f) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatImageViewer(msg: Msg, onClose: () -> Unit) {
+    BackHandler(true) { onClose() }
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var scale by remember { mutableFloatStateOf(1f) }
+    var pan by remember { mutableStateOf(Offset.Zero) }
+    var chrome by remember { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    val src: Any = remember(msg.imageUrl) { if (msg.imageUrl.startsWith("/")) File(msg.imageUrl) else msg.imageUrl }
+
+    suspend fun loadImageFile(): File? = withContext(Dispatchers.IO) {
+        if (msg.imageUrl.startsWith("/")) {
+            File(msg.imageUrl).takeIf { it.exists() }
+        } else {
+            val dir = File(ctx.cacheDir, "share").apply { mkdirs() }
+            val ext = msg.imageUrl.substringBefore('?').substringAfterLast('.', "jpg").lowercase().take(4).ifBlank { "jpg" }
+            val f = File(dir, "img_${msg.id}.$ext")
+            if (f.exists() && f.length() > 0L) f
+            else if (Api.download(msg.imageUrl, f)) f else { f.delete(); null }
+        }
+    }
+
+    fun saveToGallery() {
+        if (saving) return
+        saving = true
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                val f = loadImageFile() ?: return@withContext false
+                val ext = f.extension.ifBlank { "jpg" }
+                val mime = if (ext == "png") "image/png" else "image/jpeg"
+                val name = "Xcluice_${System.currentTimeMillis()}.$ext"
+                runCatching {
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        val cv = ContentValues().apply {
+                            put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                            put(MediaStore.Images.Media.MIME_TYPE, mime)
+                            put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Xcluice")
+                            put(MediaStore.Images.Media.IS_PENDING, 1)
+                        }
+                        val u = ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv) ?: return@runCatching false
+                        ctx.contentResolver.openOutputStream(u)?.use { out -> f.inputStream().use { it.copyTo(out) } } ?: return@runCatching false
+                        cv.clear(); cv.put(MediaStore.Images.Media.IS_PENDING, 0)
+                        ctx.contentResolver.update(u, cv, null, null)
+                        true
+                    } else {
+                        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Xcluice").apply { mkdirs() }
+                        val dest = File(dir, name)
+                        f.copyTo(dest, overwrite = true)
+                        android.media.MediaScannerConnection.scanFile(ctx, arrayOf(dest.absolutePath), arrayOf(mime), null)
+                        true
+                    }
+                }.getOrDefault(false)
+            }
+            saving = false
+            App.toast(if (ok) "Saved to gallery" else "Couldn't save photo")
+        }
+    }
+
+    fun sharePhoto() {
+        scope.launch {
+            val f = loadImageFile()
+            if (f == null) { App.toast("Couldn't share photo"); return@launch }
+            runCatching {
+                val shareDir = File(ctx.cacheDir, "share").apply { mkdirs() }
+                val target = if (f.parentFile == shareDir) f else File(shareDir, "share_${System.currentTimeMillis()}.${f.extension.ifBlank { "jpg" }}").also { f.copyTo(it, true) }
+                val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", target)
+                val i = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/*"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    if (msg.imageCaption.isNotBlank()) putExtra(Intent.EXTRA_TEXT, msg.imageCaption)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                ctx.startActivity(Intent.createChooser(i, "Share photo").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onFailure { App.toast("Couldn't share photo") }
+        }
+    }
+
+    Box(
+        Modifier.fillMaxSize().background(Color.Black).blockTouches()
+            .pointerInput(Unit) {
+                detectTransformGestures { _, offset, zoom, _ ->
+                    val next = (scale * zoom).coerceIn(1f, 4f)
+                    scale = next
+                    pan = if (next <= 1.01f) Offset.Zero else pan + offset
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { chrome = !chrome },
+                    onDoubleTap = {
+                        if (scale > 1.2f) { scale = 1f; pan = Offset.Zero } else { scale = 2.5f }
+                    }
+                )
+            }
+    ) {
+        AsyncImage(
+            model = src,
+            contentDescription = msg.imageCaption.ifBlank { "Photo" },
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                scaleX = scale; scaleY = scale
+                translationX = pan.x; translationY = pan.y
+            }
+        )
+
+        AnimatedVisibility(chrome, enter = fadeIn(tween(150)), exit = fadeOut(tween(150)), modifier = Modifier.align(Alignment.TopCenter)) {
+            Row(
+                Modifier.fillMaxWidth().background(Color(0x99000000)).statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    Modifier.size(36.dp).pressable(true, 0.86f) { onClose() }.clip(CircleShape).background(Glass),
+                    contentAlignment = Alignment.Center
+                ) { Glyph(G.BACK, 20.dp, Color.White, sw = 2.4f) }
+                Column(Modifier.weight(1f)) {
+                    T(if (msg.uid == App.user?.id) "You" else msg.name, 15.sp, FontWeight.SemiBold, maxLines = 1)
+                    T("${dayLabel(msg.createdMs)}, ${fmtClock(msg.createdMs)}", 12.sp, color = Soft, maxLines = 1)
+                }
+                Box(
+                    Modifier.size(36.dp).pressable(!saving, 0.86f) { saveToGallery() }.clip(CircleShape).background(Glass),
+                    contentAlignment = Alignment.Center
+                ) { if (saving) Spinner(16.dp) else Glyph(G.DOWNLOAD, 18.dp, Color.White) }
+                Box(
+                    Modifier.size(36.dp).pressable(true, 0.86f) { sharePhoto() }.clip(CircleShape).background(Glass),
+                    contentAlignment = Alignment.Center
+                ) { Glyph(G.SHARE, 18.dp, Color.White) }
+            }
+        }
+
+        AnimatedVisibility(
+            chrome && msg.imageCaption.isNotBlank(),
+            enter = fadeIn(tween(150)), exit = fadeOut(tween(150)),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            Box(
+                Modifier.fillMaxWidth().background(Color(0xB3000000)).navigationBarsPadding()
+                    .padding(horizontal = 18.dp, vertical = 14.dp)
+            ) {
+                T(msg.imageCaption, 15.sp, color = Color.White, lineHeight = 21.sp)
+            }
+        }
+    }
+}
+
+private val PaddingForText = PaddingValues(horizontal = 14.dp, vertical = 9.dp)
+private val PaddingForAudio = PaddingValues(5.dp)
+private val PaddingForImage = PaddingValues(4.dp)
 
 private fun Modifier.alpha05(temp: Boolean): Modifier = if (temp) this.graphicsLayer { alpha = 0.6f } else this
 
@@ -655,14 +1052,34 @@ private fun VoiceBubble(m: Msg, isMe: Boolean) {
 }
 
 @Composable
-private fun Composer() {
+private fun Composer(onPickImages: (List<Uri>) -> Unit) {
     var text by remember { mutableStateOf("") }
     var recording by remember { mutableStateOf(false) }
     var secs by remember { mutableIntStateOf(0) }
     var focused by remember { mutableStateOf(false) }
+    var pendingCamUri by remember { mutableStateOf<Uri?>(null) }
     val ctx = LocalContext.current
     val recorder = remember { Recorder(ctx) }
     DisposableEffect(Unit) { onDispose { recorder.stop(true) } }
+
+    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (uris.isNotEmpty()) onPickImages(uris.take(10))
+    }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val u = pendingCamUri
+        pendingCamUri = null
+        if (ok && u != null) onPickImages(listOf(u))
+    }
+
+    fun launchCamera() {
+        runCatching {
+            val dir = File(ctx.cacheDir, "camera").apply { mkdirs() }
+            val f = File(dir, "shot_${System.currentTimeMillis()}.jpg")
+            val u = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", f)
+            pendingCamUri = u
+            cameraLauncher.launch(u)
+        }.onFailure { App.toast("Couldn't open camera") }
+    }
 
     fun startRec() {
         if (recorder.start()) { recording = true; secs = 0 } else App.toast("Couldn't start recording")
@@ -713,25 +1130,39 @@ private fun Composer() {
         ) { rec ->
             if (!rec) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BasicTextField(
-                        value = text,
-                        onValueChange = { text = it; App.onTypingInput() },
-                        textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
-                        cursorBrush = SolidColor(Color.White),
-                        maxLines = 5,
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Default),
-                        modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
-                        decorationBox = { inner ->
-                            Box(
-                                Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(21.dp)).background(Glass)
-                                    .border(2.dp, ring, RoundedCornerShape(21.dp)).padding(horizontal = 16.dp),
-                                contentAlignment = Alignment.CenterStart
-                            ) {
-                                if (text.isEmpty()) T("Send a chat", 16.sp, color = Muted)
-                                inner()
+                    Row(
+                        Modifier.weight(1f).heightIn(min = 42.dp).clip(RoundedCornerShape(21.dp)).background(Glass)
+                            .border(2.dp, ring, RoundedCornerShape(21.dp))
+                            .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        BasicTextField(
+                            value = text,
+                            onValueChange = { text = it; App.onTypingInput() },
+                            textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
+                            cursorBrush = SolidColor(Color.White),
+                            maxLines = 5,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Default),
+                            modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
+                            decorationBox = { inner ->
+                                Box(Modifier.fillMaxWidth().padding(vertical = 5.dp), contentAlignment = Alignment.CenterStart) {
+                                    if (text.isEmpty()) T("Send a chat", 16.sp, color = Muted)
+                                    inner()
+                                }
                             }
+                        )
+                        Box(
+                            Modifier.size(34.dp).pressable(true, 0.85f) { galleryPicker.launch("image/*") }.clip(CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) { Glyph(G.IMAGE, 20.dp, Soft) }
+                        if (text.isEmpty()) {
+                            Box(
+                                Modifier.size(34.dp).pressable(true, 0.85f) { launchCamera() }.clip(CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) { Glyph(G.CAMERA, 20.dp, Soft) }
                         }
-                    )
+                    }
                     AnimatedContent(
                         targetState = text.isNotBlank(),
                         transitionSpec = { (scaleIn(spring(0.5f, Spring.StiffnessMedium), 0.3f) + fadeIn()) togetherWith (scaleOut(targetScale = 0.3f) + fadeOut(tween(100))) },

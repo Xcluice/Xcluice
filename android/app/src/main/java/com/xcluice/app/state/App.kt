@@ -108,6 +108,22 @@ object App {
     var toastMsg by mutableStateOf<String?>(null)
 
     var blocked by mutableStateOf<Set<String>>(emptySet())
+    var blockedBy by mutableStateOf<Set<String>>(emptySet())
+    var blockedAt by mutableStateOf<Map<String, Long>>(emptyMap())
+    private var blockedByReadable = false
+
+    fun isBlockedEither(uid: String): Boolean = uid in blocked || uid in blockedBy
+
+    fun isBlockedMsg(m: Msg): Boolean {
+        val me = user?.id ?: return false
+        if (m.uid == me) return false
+        if (m.uid in blocked) {
+            val since = blockedAt[m.uid] ?: 0L
+            if (since <= 0L || m.createdMs >= since - 2000L) return true
+        }
+        return false
+    }
+
     private val seenIds: MutableSet<Long> = Collections.synchronizedSet(HashSet())
     val renderedIds: MutableSet<Long> = Collections.synchronizedSet(HashSet())
     private var lastId: Long? = null
@@ -253,6 +269,8 @@ object App {
         if (user != null) {
             runCatching {
                 blocked = JSONArray(cache.getString("blocks", "[]")).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+                blockedBy = JSONArray(cache.getString("blocked_by", "[]")).let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+                blockedAt = JSONObject(cache.getString("blocks_at", "{}") ?: "{}").let { o -> o.keys().asSequence().associateWith { k -> o.optLong(k) } }
                 JSONArray(cache.getString("c_users", "[]")).let { a ->
                     chatUsers = (0 until a.length()).map { val o = a.getJSONObject(it); ChatUser(o.optString("u"), o.optString("n"), o.optString("e"), if (o.isNull("p")) null else o.optString("p"), if (o.isNull("l")) null else o.optString("l")) }.distinctBy { it.uid }
                     if (chatUsers.isNotEmpty()) chatUsersLoaded = true
@@ -328,8 +346,9 @@ object App {
         com.xcluice.app.data.Fcm.unregister()
         scope.launch { Api.clearSession(); saveSession() }
         user = null; guest = false; thread = null; tab = 0
-        messages = emptyList(); reactions = emptyList(); chatUsers = emptyList(); chatUsersLoaded = false; blocked = emptySet()
-        cache.edit().remove("c_users").remove("c_msgs").remove("blocks").apply()
+        messages = emptyList(); reactions = emptyList(); chatUsers = emptyList(); chatUsersLoaded = false
+        blocked = emptySet(); blockedBy = emptySet(); blockedAt = emptyMap(); blockedByReadable = false
+        cache.edit().remove("c_users").remove("c_msgs").remove("blocks").remove("blocks_at").remove("blocked_by").apply()
         follows = emptyList(); stories = emptyList(); storyQueue = null; profile = null
         liked = emptySet(); seenIds.clear(); renderedIds.clear(); lastId = null
         prefs.edit().remove("user").putBoolean("guest", false).apply()
@@ -380,7 +399,7 @@ object App {
         if (base < 0) { prefs.edit().putLong("n_msg", max).apply(); return }
         val mine = fresh.filter { it.id > base && it.uid != me && it.toUid == me && it.uid !in blocked }
         if (max > base) prefs.edit().putLong("n_msg", max).apply()
-        if (!foreground) com.xcluice.app.data.Notifier.messages(appCtx, mine.map { it.name to (if (it.isAudio) "Voice message" else it.text) })
+        if (!foreground) com.xcluice.app.data.Notifier.messages(appCtx, mine.map { it.name to it.preview })
     }
 
     /** Background check used by WorkManager (also safe to call while the process is alive). */
@@ -393,7 +412,7 @@ object App {
             val rows = Api.messages(base)
             if (rows != null && rows.isNotEmpty()) {
                 prefs.edit().putLong("n_msg", rows.maxOf { it.id }).apply()
-                com.xcluice.app.data.Notifier.messages(appCtx, rows.filter { it.uid != me.id && it.toUid == me.id && it.uid !in blocked }.map { it.name to (if (it.isAudio) "Voice message" else it.text) })
+                com.xcluice.app.data.Notifier.messages(appCtx, rows.filter { it.uid != me.id && it.toUid == me.id && it.uid !in blocked }.map { it.name to it.preview })
             }
         }
         val pb = prefs.getLong("n_post", -1L)
@@ -417,10 +436,14 @@ object App {
         scope.launch {
             launch { loadPosts() }
             loadSocial()
-            if (user != null) { launch { fetchMessages(); syncState() }; launch { fetchUsers() }; launch { user?.let { Api.presence(it) } } }
+            if (user != null) {
+                launch { loadBlocks() }
+                launch { fetchMessages(); syncState() }
+                launch { fetchUsers() }
+                launch { user?.let { Api.presence(it) } }
+            }
         }
     }
-
 
     fun isVerified(uid: String?, email: String?): Boolean =
         (uid != null && uid in verifiedIds) || (!email.isNullOrBlank() && email.lowercase() in verifiedEmails)
@@ -578,7 +601,7 @@ object App {
 
     fun trayOrder(): List<String> {
         val me = user?.id
-        val ids = stories.map { it.uid }.distinct().filter { it != me && storiesOf(it).isNotEmpty() }
+        val ids = stories.map { it.uid }.distinct().filter { it != me && !isBlockedEither(it) && storiesOf(it).isNotEmpty() }
             .sortedBy { (if (hasUnseen(it)) 0 else 2) + (if (isFollowing(it)) 0 else 1) }
         return (if (me != null && storiesOf(me).isNotEmpty()) listOf(me) else emptyList()) + ids
     }
@@ -662,30 +685,47 @@ object App {
         rt = Realtime(
             onTyping = { from, to ->
                 val me = user?.id
-                if (me != null && to == me) scope.launch { typingFrom[from] = System.currentTimeMillis() }
+                if (me != null && to == me && !isBlockedEither(from)) scope.launch { typingFrom[from] = System.currentTimeMillis() }
             },
             onChange = { table ->
-                scope.launch { if (table == "chat_messages") safeRun { fetchMessages() } else if (table == "chat_reactions") safeRun { syncState() } }
+                scope.launch {
+                    when (table) {
+                        "chat_messages" -> safeRun { fetchMessages() }
+                        "chat_reactions" -> safeRun { syncState() }
+                        "chat_blocks" -> safeRun { loadBlocks() }
+                    }
+                }
             },
-            onMessage = { m -> scope.launch { onRealtimeMessage(m) } }
+            onMessage = { m -> scope.launch { onRealtimeMessage(m) } },
+            onBlock = { from, target, isBlocked ->
+                val me = user?.id
+                if (me != null && target == me && from.isNotBlank()) {
+                    scope.launch {
+                        blockedBy = if (isBlocked) blockedBy + from else blockedBy - from
+                        if (isBlocked) typingFrom.remove(from)
+                        cache.edit().putString("blocked_by", JSONArray(blockedBy.toList()).toString()).apply()
+                    }
+                }
+            }
         )
         rt?.start(Api.token)
         loopJob = scope.launch {
             coroutineScope {
+                launch { safeRun { loadBlocks() } }
                 launch { safeRun { fetchMessages() } }
                 launch { safeRun { fetchUsers() } }
                 launch { safeRun { syncState() } }
-                launch { safeRun { loadBlocks() } }
                 launch { safeRun { user?.let { Api.presence(it) } } }
             }
             var t = 0
             while (loopsOn) {
                 if (!foreground) { delay(4000); backgrounded = true; continue }
-                if (backgrounded) { backgrounded = false; safeRun { fetchMessages() }; safeRun { syncState() } }
+                if (backgrounded) { backgrounded = false; safeRun { loadBlocks() }; safeRun { fetchMessages() }; safeRun { syncState() } }
                 delay(1000)
                 t++
                 tick = System.currentTimeMillis()
                 if (t % 8 == 0) scope.launch { safeRun { fetchMessages() } }
+                if (t % 20 == 0) scope.launch { safeRun { loadBlocks() } }
                 if (t % 30 == 0) scope.launch { safeRun { syncState() } }
                 if (t % 30 == 15) scope.launch { safeRun { Api.keepFresh() } }
                 if (t % 25 == 0) scope.launch { safeRun { user?.let { Api.presence(it) } } }
@@ -710,28 +750,102 @@ object App {
         }
     }
 
+    private fun saveBlocksCache() {
+        val atObj = JSONObject()
+        blockedAt.forEach { (k, v) -> atObj.put(k, v) }
+        cache.edit()
+            .putString("blocks", JSONArray(blocked.toList()).toString())
+            .putString("blocks_at", atObj.toString())
+            .putString("blocked_by", JSONArray(blockedBy.toList()).toString())
+            .apply()
+    }
+
     private suspend fun loadBlocks() {
         val me = user?.id ?: return
-        Api.blocks(me)?.let { blocked = it; cache.edit().putString("blocks", JSONArray(it.toList()).toString()).apply() }
+        Api.blocks(me)?.let { remote ->
+            val mergedAt = HashMap(blockedAt)
+            val now = System.currentTimeMillis()
+            for ((uid, ts) in remote) {
+                if (ts > 0L) mergedAt[uid] = ts
+                else if (uid !in mergedAt) mergedAt[uid] = now
+            }
+            mergedAt.keys.retainAll(remote.keys)
+            blocked = remote.keys.toSet()
+            blockedAt = mergedAt
+            saveBlocksCache()
+        }
+        Api.blockedBy(me)?.let { remoteBy ->
+            if (remoteBy.isNotEmpty()) {
+                blockedByReadable = true
+                blockedBy = remoteBy
+                saveBlocksCache()
+            } else if (blockedByReadable) {
+                blockedBy = emptySet()
+                saveBlocksCache()
+            }
+        }
     }
 
     fun blockContact(uid: String, name: String) {
         val me = user?.id ?: return
+        val prevBlocked = blocked
+        val prevAt = blockedAt
+        val now = System.currentTimeMillis()
         blocked = blocked + uid
-        cache.edit().putString("blocks", JSONArray(blocked.toList()).toString()).apply()
-        scope.launch { if (Api.blockUser(me, uid)) toast("$name blocked") else { blocked = blocked - uid; toast("Couldn't block") } }
+        blockedAt = blockedAt + (uid to now)
+        typingFrom.remove(uid)
+        saveBlocksCache()
+        rt?.sendBlockUpdate(me, uid, true)
+        scope.launch {
+            if (Api.blockUser(me, uid)) {
+                toast("$name blocked")
+            } else {
+                blocked = prevBlocked
+                blockedAt = prevAt
+                saveBlocksCache()
+                rt?.sendBlockUpdate(me, uid, false)
+                toast("Couldn't block")
+            }
+        }
     }
 
     fun unblockContact(uid: String, name: String) {
         val me = user?.id ?: return
+        val prevBlocked = blocked
+        val prevAt = blockedAt
         blocked = blocked - uid
-        cache.edit().putString("blocks", JSONArray(blocked.toList()).toString()).apply()
-        scope.launch { if (Api.unblockUser(me, uid)) toast("$name unblocked") else { blocked = blocked + uid; toast("Couldn't unblock") } }
+        blockedAt = blockedAt - uid
+        saveBlocksCache()
+        rt?.sendBlockUpdate(me, uid, false)
+        scope.launch {
+            if (Api.unblockUser(me, uid)) {
+                toast("$name unblocked")
+            } else {
+                blocked = prevBlocked
+                blockedAt = prevAt
+                saveBlocksCache()
+                rt?.sendBlockUpdate(me, uid, true)
+                toast("Couldn't unblock")
+            }
+        }
     }
 
     private fun onRealtimeMessage(m: Msg) {
         val me = user?.id ?: return
         if (m.uid != me && m.toUid != me) return
+        if (m.uid != me && m.uid in blocked) {
+            if (m.id > 0L) {
+                seenIds.add(m.id)
+                val l = lastId
+                if (l == null || m.id > l) lastId = m.id
+            }
+            return
+        }
+        // If someone who had us blocked sends us a message, they clearly unblocked us
+        if (m.uid != me && m.uid in blockedBy) {
+            blockedBy = blockedBy - m.uid
+            saveBlocksCache()
+        }
         if (m.id > 0L) {
             if (!seenIds.add(m.id)) return
             val keep = messages.filterNot { t -> t.temp && t.uid == m.uid && t.toUid == m.toUid && t.text == m.text }
@@ -753,11 +867,12 @@ object App {
         if (rows.isEmpty()) { return }
         val fresh = rows.filter { seenIds.add(it.id) }
         if (fresh.isEmpty()) return
-        val pending = messages.filter { t -> t.temp && fresh.none { f -> f.uid == t.uid && f.toUid == t.toUid && f.text == t.text } }
-        messages = (messages.filter { !it.temp } + fresh + pending).distinctBy { it.id }
+        val visible = fresh.filter { !isBlockedMsg(it) }
+        val pending = messages.filter { t -> t.temp && visible.none { f -> f.uid == t.uid && f.toUid == t.toUid && f.text == t.text } }
+        messages = (messages.filter { !it.temp } + visible + pending).distinctBy { it.id }
         lastId = rows.last().id
         cacheChat()
-        notifyFresh(fresh)
+        notifyFresh(visible)
     }
 
     private suspend fun syncState() {
@@ -788,7 +903,9 @@ object App {
     fun threadMessages(): List<Msg> {
         val t = thread ?: return emptyList()
         val me = user?.id ?: return emptyList()
-        return messages.filter { (it.uid == me && it.toUid == t.uid) || (it.uid == t.uid && it.toUid == me) }
+        return messages.filter {
+            ((it.uid == me && it.toUid == t.uid) || (it.uid == t.uid && it.toUid == me)) && !isBlockedMsg(it)
+        }
     }
 
     fun sendText(text: String) {
@@ -800,6 +917,7 @@ object App {
     private fun post(text: String) {
         val u = user ?: return
         val to = thread?.uid ?: return
+        if (isBlockedEither(to)) { toast("Can't send message"); return }
         val rep = reply; reply = null
         val tid = tempSeq--
         val local = Msg(tid, u.id, u.displayName, text, to, rep?.id, java.time.Instant.now().toString(), System.currentTimeMillis(), true)
@@ -860,12 +978,14 @@ object App {
         else messages.map { if (it.id == tid) saved else it }
         val l = lastId
         if (l == null || saved.id > l) lastId = saved.id
+        cacheChat()
         rt?.sendChatBroadcast(saved)
     }
 
     fun sendVoice(f: File, secs: Int) {
         val u = user ?: return
         val to = thread?.uid ?: return
+        if (isBlockedEither(to)) { runCatching { f.delete() }; toast("Can't send message"); return }
         val rep = reply; reply = null
         val tid = tempSeq--
         val d = maxOf(1, secs)
@@ -886,9 +1006,50 @@ object App {
         }
     }
 
+    fun sendImages(uris: List<android.net.Uri>, caption: String) {
+        val u = user ?: return
+        val to = thread?.uid ?: return
+        if (isBlockedEither(to)) { toast("Can't send message"); return }
+        if (uris.isEmpty()) return
+        val cap = caption.trim()
+        val rep = reply; reply = null
+        uris.forEachIndexed { idx, uri ->
+            val msgCap = if (idx == uris.lastIndex) cap else ""
+            val repId = if (idx == 0) rep?.id else null
+            val tid = tempSeq--
+            scope.launch {
+                val prepared = withContext(Dispatchers.IO) {
+                    val b = Posting.compressImage(uri, 1600, 82) ?: Posting.read(uri)
+                    if (b == null) null else {
+                        val ext = b.ext.lowercase().replace(Regex("[^a-z0-9]"), "").take(5).ifBlank { "jpg" }
+                        val f = File(appCtx.cacheDir, "chat_img_${System.nanoTime()}.$ext")
+                        runCatching { f.writeBytes(b.bytes) }.getOrNull()?.let { Triple(f, b.mime.ifBlank { "image/jpeg" }, ext) }
+                    }
+                }
+                if (prepared == null) { toast("Couldn't read image"); return@launch }
+                val (localFile, mime, ext) = prepared
+                val localText = if (msgCap.isNotBlank()) "[IMG::${localFile.absolutePath}]\n$msgCap" else "[IMG::${localFile.absolutePath}]"
+                messages = messages + Msg(tid, u.id, u.displayName, localText, to, repId, java.time.Instant.now().toString(), System.currentTimeMillis(), true)
+                val bytes = withContext(Dispatchers.IO) { runCatching { localFile.readBytes() }.getOrNull() }
+                if (bytes == null) { messages = messages.filter { it.id != tid }; toast("Couldn't read image"); return@launch }
+                val fname = "chat_${u.username}_${System.currentTimeMillis()}_$idx.$ext"
+                var url: String? = null; var tries = 0
+                while (url == null) {
+                    if (user?.id != u.id) { runCatching { localFile.delete() }; return@launch }
+                    url = Api.upload(fname, mime, bytes)
+                    if (url == null) { tries++; delay(minOf(2000L * tries, 15_000L)) }
+                }
+                runCatching { localFile.delete() }
+                val remoteText = if (msgCap.isNotBlank()) "[IMG::$url]\n$msgCap" else "[IMG::$url]"
+                deliver(u, tid, remoteText, to, repId)
+            }
+        }
+    }
+
     fun onTypingInput() {
         val u = user ?: return
         val t = thread ?: return
+        if (isBlockedEither(t.uid)) return
         val now = System.currentTimeMillis()
         if (now - lastTyping < 1500) return
         lastTyping = now
@@ -897,6 +1058,8 @@ object App {
 
     fun react(mid: Long, emoji: String) {
         val u = user ?: return
+        val t = thread
+        if (t != null && isBlockedEither(t.uid)) return
         if (mid <= 0) return
         val cur = reactions.firstOrNull { it.messageId == mid && it.uid == u.id }
         val same = cur != null && cur.emoji == emoji
