@@ -138,7 +138,7 @@ private fun MainShell() {
                 when (i) { 0 -> FeedTab(); 1 -> ChatTab(); else -> ProfileTab() }
             }
         }
-        BottomBar(Modifier.align(Alignment.BottomCenter))
+        ShellBar(Modifier.align(Alignment.BottomCenter))
         com.xcluice.app.ui.ProfileOverlay()
         PostViewer()
         EditProfileSheet()
@@ -151,30 +151,10 @@ private fun MainShell() {
 }
 
 @Composable
-private fun BottomBar(modifier: Modifier) {
+private fun ShellBar(modifier: Modifier) {
     val hide = App.tab == 1 && App.thread != null
-    val off by animateDpAsState(if (hide) 120.dp else 0.dp, spring(0.8f, 400f), label = "bar")
-    Box(modifier.offset(y = off).navigationBarsPadding().padding(bottom = 12.dp)) {
-        Row(
-            Modifier.clip(CircleShape).background(Color(0xEE141416)).border(1.dp, Hair, CircleShape).padding(6.dp),
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)
-        ) {
-            listOf(G.FEED to "Feed", G.CHAT to "Chat", G.ME to "You").forEachIndexed { i, (g, label) ->
-                val on = App.tab == i
-                val w by animateDpAsState(if (on) 108.dp else 56.dp, spring(0.7f, 500f), label = "w")
-                Box(
-                    Modifier.width(w).height(48.dp).pressable(true, 0.9f) { App.tab = i }
-                        .clip(CircleShape).background(if (on) Color.White else Color.Transparent),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Glyph(g, 22.dp, if (on) Color.Black else Muted)
-                        if (on) { androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp)); T(label, 14.sp, FontWeight.Bold, Color.Black, maxLines = 1) }
-                    }
-                }
-            }
-        }
-    }
+    val off by animateDpAsState(if (hide) 180.dp else 0.dp, spring(0.8f, 400f), label = "bar")
+    com.xcluice.app.ui.BottomBar(modifier.offset(y = off))
 }
 
 @Composable

@@ -9,6 +9,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -167,7 +168,7 @@ fun FeedTab() {
             }
         }
         if (App.user != null) {
-            Box(Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 104.dp).enter(3)) {
+            Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 82.dp).enter(3)) {
                 Box(Modifier.size(56.dp).pressable(true, 0.86f) { App.composing = true }.clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
                     Glyph(G.PLUS, 28.dp, Color.Black, sw = 2.8f)
                 }

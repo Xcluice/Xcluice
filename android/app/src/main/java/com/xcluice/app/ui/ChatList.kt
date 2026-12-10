@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -206,7 +207,7 @@ private fun ChatList() {
 
         // FAB
         Box(
-            Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 104.dp).enter(3)
+            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 82.dp).enter(3)
         ) {
             Box(
                 Modifier.size(54.dp).pressable(true, 0.88f) { searchOpen = true }.clip(CircleShape).background(Color.White),
