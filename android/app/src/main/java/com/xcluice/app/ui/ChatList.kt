@@ -207,7 +207,7 @@ private fun ChatList() {
 
         // FAB
         Box(
-            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 82.dp).enter(3)
+            Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 90.dp).enter(3)
         ) {
             Box(
                 Modifier.size(54.dp).pressable(true, 0.88f) { searchOpen = true }.clip(CircleShape).background(Color.White),

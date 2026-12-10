@@ -168,7 +168,7 @@ fun FeedTab() {
             }
         }
         if (App.user != null) {
-            Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 82.dp).enter(3)) {
+            Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 90.dp).enter(3)) {
                 Box(Modifier.size(56.dp).pressable(true, 0.86f) { App.composing = true }.clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
                     Glyph(G.PLUS, 28.dp, Color.Black, sw = 2.8f)
                 }

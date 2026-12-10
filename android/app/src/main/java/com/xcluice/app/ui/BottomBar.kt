@@ -1,6 +1,20 @@
 package com.xcluice.app.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -45,7 +59,13 @@ import com.xcluice.app.state.App
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val TABS = listOf(G.FEED to "Feed", G.CHAT to "Chat", G.ME to "You")
+private class TabItem(val label: String, val icon: ImageVector, val filled: ImageVector)
+
+private val TABS = listOf(
+    TabItem("Feed", Icons.Outlined.Home, Icons.Filled.Home),
+    TabItem("Chat", Icons.Outlined.ChatBubbleOutline, Icons.Filled.ChatBubble),
+    TabItem("You", Icons.Outlined.Person, Icons.Filled.Person)
+)
 
 /** Bottom bar with a bubble that glides between tabs; press and slide your finger to drag it. */
 @Composable
@@ -60,10 +80,12 @@ fun BottomBar(modifier: Modifier = Modifier) {
     // The bubble stretches sideways the faster it has to travel.
     val stretch = abs(target - pos).coerceAtMost(1f)
 
-    Column(modifier.fillMaxWidth().background(Color(0xFF151516))) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Hair))
+    Box(modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
         BoxWithConstraints(
-            Modifier.navigationBarsPadding().fillMaxWidth().height(66.dp).pointerInput(Unit) {
+            Modifier.width(276.dp).height(66.dp)
+                .clip(CircleShape).background(Color(0xF2151516)).border(1.dp, Hair, CircleShape)
+                .padding(horizontal = 6.dp)
+                .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val slot = size.width / TABS.size.toFloat()
@@ -95,9 +117,9 @@ fun BottomBar(modifier: Modifier = Modifier) {
             }
         ) {
             val slotW = maxWidth / TABS.size
-            val w = lerp(64.dp, 86.dp, lift) + 26.dp * stretch
-            val h = lerp(34.dp, 62.dp, lift) - 8.dp * stretch
-            val centerY = lerp(22.dp, 33.dp, lift)
+            val w = lerp(82.dp, 90.dp, lift) + 22.dp * stretch
+            val h = lerp(54.dp, 62.dp, lift) - 8.dp * stretch
+            val centerY = 33.dp
             Box(
                 Modifier
                     .offset(x = slotW * (pos + 0.5f) - w / 2, y = centerY - h / 2)
@@ -106,21 +128,25 @@ fun BottomBar(modifier: Modifier = Modifier) {
                     .background(Color.White.copy(alpha = (0.09f + 0.05f * lift).coerceIn(0f, 1f)))
             )
             Row(Modifier.fillMaxWidth().fillMaxHeight()) {
-                TABS.forEachIndexed { i, (glyph, label) ->
+                TABS.forEachIndexed { i, tab ->
                     val on = pos.roundToInt() == i
                     val tint by animateColorAsState(if (on) Color.White else Muted, tween(160), label = "tint")
                     val pop by animateFloatAsState(if (on && finger != null) 1.14f else 1f, spring(0.45f, 600f), label = "pop")
                     Column(
-                        Modifier.weight(1f).fillMaxHeight().padding(top = 10.dp).semantics(mergeDescendants = true) {
+                        Modifier.weight(1f).fillMaxHeight().padding(top = 12.dp).semantics(mergeDescendants = true) {
                             role = Role.Tab
                             selected = App.tab == i
                             onClick { App.tab = i; true }
                         },
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { Glyph(glyph, 24.dp * pop, tint) }
-                        Spacer(Modifier.height(7.dp))
-                        T(label, 12.sp, FontWeight.SemiBold, tint, maxLines = 1)
+                        Box(Modifier.size(24.dp).graphicsLayer { scaleX = pop; scaleY = pop }) {
+                            Crossfade(on, animationSpec = tween(180), label = "fill") { filled ->
+                                Image(if (filled) tab.filled else tab.icon, null, Modifier.size(24.dp), colorFilter = ColorFilter.tint(tint))
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        T(tab.label, 12.sp, FontWeight.SemiBold, tint, maxLines = 1)
                     }
                 }
             }
