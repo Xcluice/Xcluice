@@ -38,9 +38,7 @@ jobs:
           tag_name: android-build-${{ github.run_number }}
           name: Xcluice app build ${{ github.run_number }}
           body: |
-            - Faster feed: images load ahead of your scroll, with more downloads in parallel
-            - Posts with "download" in the title open their link on tap and from the Download button
-            - Removed the in-app web view; the app is fully native
+            - Fixed "Upload failed" when changing a thumbnail, adding a story, changing your photo or sending a voice message
           files: |
             Xcluice.apk
       - name: Collect errors

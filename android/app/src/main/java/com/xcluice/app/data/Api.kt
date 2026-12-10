@@ -285,10 +285,13 @@ object Api {
     }
 
     suspend fun upload(name: String, mime: String, bytes: ByteArray): String? {
-        val (c, _) = call {
-            req("/storage/v1/object/${Cfg.BUCKET}/$name").header("x-upsert", "true").post(bytes.toRequestBody(mime.toMediaType()))
+        // No x-upsert: storage policies only allow inserting, so an upsert is rejected. Names are unique anyway.
+        val (c, b) = call {
+            req("/storage/v1/object/${Cfg.BUCKET}/$name").post(bytes.toRequestBody(mime.toMediaType()))
         }
-        return if (c in 200..299) "${Cfg.SB}/storage/v1/object/public/${Cfg.BUCKET}/$name" else null
+        // "Duplicate" means an earlier try already stored it and only the reply got lost.
+        val stored = c in 200..299 || b.contains("\"Duplicate\"")
+        return if (stored) "${Cfg.SB}/storage/v1/object/public/${Cfg.BUCKET}/$name" else null
     }
 
     // ---------- chat ----------
