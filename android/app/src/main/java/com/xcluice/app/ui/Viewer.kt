@@ -1,10 +1,8 @@
 package com.xcluice.app.ui
 
-import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
-import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -57,7 +55,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import com.xcluice.app.data.Api
-import com.xcluice.app.data.FileType
 import com.xcluice.app.data.Post
 import com.xcluice.app.data.Who
 import com.xcluice.app.data.agoShort
@@ -98,10 +95,6 @@ fun PostViewer() {
             val isImg = isImageUrl(v.fileUrl)
             val isPdf = v.fileUrl.substringBefore('?').lowercase().endsWith(".pdf")
             when {
-                v.hasRealFile && v.type == FileType.HTML -> {
-                    Header(v, ctx)
-                    HtmlFrame(v.fileUrl, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(16.dp)))
-                }
                 v.hasRealFile && isVideoUrl(v.fileUrl) -> {
                     Header(v, ctx)
                     VideoPlayer(v.fileUrl, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(16.dp)))
@@ -128,7 +121,7 @@ fun PostViewer() {
                     }
                     if (v.hasRealFile && !isImg) {
                         Spacer(Modifier.height(22.dp))
-                        BtnWhite("Download", Modifier.fillMaxWidth(), g = G.DOWNLOAD) { openUrl(ctx, v.fileUrl) }
+                        BtnWhite("Download", Modifier.fillMaxWidth(), g = G.DOWNLOAD) { openUrl(ctx, v.downloadLink ?: v.fileDownloadUrl) }
                     }
                     Spacer(Modifier.height(30.dp))
                 }
@@ -147,29 +140,6 @@ private fun Header(v: Post, ctx: android.content.Context) {
                 Glyph(G.LINK, 14.dp, Soft); T("Open link · " + hostOf(l), 12.sp, FontWeight.SemiBold, Soft)
             }
         }
-    }
-}
-
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-private fun HtmlFrame(url: String, modifier: Modifier) {
-    val html by produceState<String?>(null, url) { value = Api.fetchText(url) ?: "" }
-    Box(modifier.background(Color.White), contentAlignment = Alignment.Center) {
-        val h = html
-        if (h == null) Spinner(30.dp, Color.Black)
-        else AndroidView(
-            factory = { c ->
-                WebView(c).apply {
-                    settings.javaScriptEnabled = true
-                    settings.allowFileAccess = false
-                    settings.allowContentAccess = false
-                    settings.domStorageEnabled = false
-                    loadDataWithBaseURL(null, h, "text/html", "utf-8", null)
-                }
-            },
-            modifier = Modifier.fillMaxSize(),
-            onRelease = { it.destroy() }
-        )
     }
 }
 

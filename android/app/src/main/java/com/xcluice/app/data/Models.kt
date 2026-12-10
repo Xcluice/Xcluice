@@ -44,6 +44,16 @@ data class Post(
     val hasRealFile: Boolean get() = fileUrl.isNotBlank() && !isShot && !isLinkUrl(fileUrl)
     val type: FileType get() = fileType(fileUrl)
     val headline: String get() = subject.ifBlank { title }.ifBlank { "Untitled" }
+    /** Storage serves .html as plain text, so ask for it as a file download. */
+    val fileDownloadUrl: String get() = if (type == FileType.HTML && '?' !in fileUrl) "$fileUrl?download" else fileUrl
+    /** For posts titled "...download...": the link that tapping the post or its Download button opens. */
+    val downloadLink: String? get() {
+        if (!title.contains("download", ignoreCase = true)) return null
+        val own = link?.let { normalizeLink(it) }
+        if (own != null) return own
+        val inText = Regex("(https?://|www\\.)[^\\s<>\"']+", RegexOption.IGNORE_CASE).find("$subject $title")?.value
+        return inText?.trimEnd('.', ',', '!', '?', ';', ':', ')', ']')?.let { normalizeLink(it) }
+    }
 }
 
 data class Who(val name: String, val email: String, val photo: String?, val uid: String?)

@@ -26,7 +26,8 @@ object Api {
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
         .pingInterval(20, TimeUnit.SECONDS)
-        .connectionPool(okhttp3.ConnectionPool(8, 10, TimeUnit.MINUTES))
+        .connectionPool(okhttp3.ConnectionPool(16, 10, TimeUnit.MINUTES))
+        .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 20 })
         .build()
 
     private val JSON_T = "application/json".toMediaType()

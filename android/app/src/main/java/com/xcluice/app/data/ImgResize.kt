@@ -5,6 +5,13 @@ import coil.request.ErrorResult
 import coil.request.ImageResult
 import coil.size.Dimension
 
+/** The feed card and the preloader must build the same request, otherwise the image is downloaded twice. */
+fun feedImage(ctx: android.content.Context, url: String): coil.request.ImageRequest {
+    val w = ctx.resources.displayMetrics.widthPixels
+    return coil.request.ImageRequest.Builder(ctx).data(url).size(w, w * 9 / 16)
+        .scale(coil.size.Scale.FILL).crossfade(120).build()
+}
+
 /**
  * Asks Supabase Storage for a right-sized copy of public images (avatars, thumbnails) instead of the full original.
  * If the project doesn't support image transformations, the first failure turns this off and originals are used.
@@ -19,6 +26,7 @@ class SbResizeInterceptor : Interceptor {
             w <= 160 -> 160
             w <= 400 -> 400
             w <= 800 -> 800
+            w <= 1200 -> 1200
             else -> return chain.proceed(req)
         }
         val fast = RENDER + url.removePrefix(PUBLIC).substringBefore('?') + "?width=$bucket&quality=75"

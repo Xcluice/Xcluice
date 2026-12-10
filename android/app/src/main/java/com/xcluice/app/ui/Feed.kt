@@ -91,7 +91,10 @@ fun PostThumb(p: Post, modifier: Modifier = Modifier, small: Boolean = false) {
         when {
             img != null -> {
                 val ctx = LocalContext.current
-                val req = remember(img) { coil.request.ImageRequest.Builder(ctx).data(img).memoryCacheKey(img).diskCacheKey(img).crossfade(120).build() }
+                val req = remember(img, small) {
+                    if (small) coil.request.ImageRequest.Builder(ctx).data(img).crossfade(120).build()
+                    else com.xcluice.app.data.feedImage(ctx, img)
+                }
                 AsyncImage(req, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
             p.fileUrl.isBlank() -> Box(Modifier.fillMaxSize().padding(if (small) 8.dp else 20.dp), contentAlignment = Alignment.Center) {
@@ -114,6 +117,9 @@ fun FeedTab() {
     val state = rememberLazyListState()
     val near by remember { nearEnd(state) }
     LaunchedEffect(near) { if (near) App.loadMore() }
+    LaunchedEffect(list) {
+        androidx.compose.runtime.snapshotFlow { state.firstVisibleItemIndex }.collect { App.prefetchImages(list, it) }
+    }
     var searchOpen by remember { androidx.compose.runtime.mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -173,7 +179,7 @@ fun FeedTab() {
 private fun nearEnd(state: LazyListState) = derivedStateOf {
     val li = state.layoutInfo
     val last = li.visibleItemsInfo.lastOrNull()?.index ?: 0
-    li.totalItemsCount > 0 && last >= li.totalItemsCount - 3
+    li.totalItemsCount > 0 && last >= li.totalItemsCount - 12
 }
 
 @Composable
@@ -216,7 +222,7 @@ private fun PostCard(p: Post, index: Int) {
                 App.toggleLike(p)
                 if (App.user != null) scope.launch { heart.snapTo(0.4f); heart.animateTo(1f, spring(0.3f, Spring.StiffnessMedium)) }
             }, on = liked, modifier = Modifier.graphicsLayer { scaleX = heart.value; scaleY = heart.value })
-            if (p.hasRealFile) Pill("Download", G.DOWNLOAD, { openUrl(ctx, p.fileUrl) })
+            if (p.hasRealFile) Pill("Download", G.DOWNLOAD, { openUrl(ctx, p.downloadLink ?: p.fileDownloadUrl) })
             if (App.canEdit(p)) Pill("Edit", G.EDIT, { App.editing = p })
             if (App.isAdmin()) Pill(if (p.pinned) "Unpin" else "Pin", G.PIN, { App.togglePin(p) })
             if (App.canEdit(p)) Pill("Delete", G.TRASH, { App.ask("Delete this post?", "Delete", true) { App.deletePost(p) } })

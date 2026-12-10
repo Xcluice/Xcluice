@@ -361,12 +361,14 @@ object App {
         jobs.forEach { it.join() }
     }
 
-    private fun prefetchImages() {
+    /** Downloads the images of the next posts before they scroll into view. */
+    fun prefetchImages(list: List<Post> = posts, from: Int = 0) {
         val loader = coil.Coil.imageLoader(appCtx)
-        posts.take(12).mapNotNull { it.thumbUrl ?: it.fileUrl.takeIf { u -> isImageUrl(u) } }.filter { it.isNotBlank() }.distinct().forEach {
-            loader.enqueue(coil.request.ImageRequest.Builder(appCtx).data(it).size(400).build())
+        val ahead = list.drop(from).take(15)
+        ahead.mapNotNull { p -> p.thumbUrl?.takeIf { it.isNotBlank() } ?: p.fileUrl.takeIf { isImageUrl(it) } }.distinct().forEach {
+            loader.enqueue(com.xcluice.app.data.feedImage(appCtx, it))
         }
-        posts.take(24).mapNotNull { it.authorPhoto }.filter { it.isNotBlank() }.distinct().forEach {
+        ahead.mapNotNull { it.authorPhoto }.filter { it.isNotBlank() }.distinct().forEach {
             loader.enqueue(coil.request.ImageRequest.Builder(appCtx).data(it).size(160).build())
         }
     }
@@ -480,8 +482,8 @@ object App {
     fun open(p: Post, ctx: Context) {
         posts = posts.map { if (it.id == p.id) it.copy(taps = it.taps + 1) else it }
         scope.launch { Api.bumpTap(p.id) }
-        val l = p.link
-        if (p.linkOnly && l != null) {
+        val l = p.downloadLink ?: p.link?.takeIf { p.linkOnly }
+        if (l != null) {
             runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(l)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
         } else viewing = p
     }
