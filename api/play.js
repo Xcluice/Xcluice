@@ -80,6 +80,32 @@ async function verifyUser(token) {
   return r.json();
 }
 
+function extractStoragePath(url) {
+  const prefix = `${SB_URL}/storage/v1/object/public/${BUCKET}/`;
+  const s = String(url || '').trim();
+  if (!s.startsWith(prefix)) return '';
+  try {
+    return decodeURIComponent(s.slice(prefix.length).split('?')[0]);
+  } catch {
+    return s.slice(prefix.length).split('?')[0];
+  }
+}
+
+async function deleteStoragePaths(token, paths) {
+  const unique = [...new Set(paths.filter(Boolean))];
+  if (!unique.length) return 0;
+  let deleted = 0;
+  for (const p of unique) {
+    const encoded = p.split('/').map(encodeURIComponent).join('/');
+    const r = await fetch(`${SB_URL}/storage/v1/object/${BUCKET}/${encoded}`, {
+      method: 'DELETE',
+      headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` }
+    }).catch(() => null);
+    if (r && r.ok) deleted++;
+  }
+  return deleted;
+}
+
 function slugify(str) {
   return String(str || '')
     .toLowerCase()
@@ -275,7 +301,7 @@ module.exports = async (req, res) => {
       });
     }
 
-    // 5. Update Developer Profile (Company Name + Company Logo)
+    // 5. Update Developer Profile (Company Name + Company Logo) & clean replaced logo
     if (action === 'profile' && req.method === 'POST') {
       const body = await readBody(req);
       const companyName = String(body.companyName || '').trim();
@@ -283,6 +309,12 @@ module.exports = async (req, res) => {
       if (!companyName) {
         return sendJson(res, 400, { ok: false, error: 'Company name cannot be empty.' });
       }
+
+      const oldProfRes = await fetch(`${SB_URL}/rest/v1/play_developers?id=eq.${userId}&select=logo_url`, {
+        headers: restHeaders(token)
+      }).catch(() => null);
+      const oldProfRows = oldProfRes && oldProfRes.ok ? await oldProfRes.json().catch(() => []) : [];
+      const oldLogoUrl = Array.isArray(oldProfRows) && oldProfRows.length > 0 ? (oldProfRows[0].logo_url || '') : '';
 
       const up = await fetch(`${SB_URL}/rest/v1/play_developers?id=eq.${userId}`, {
         method: 'PATCH',
@@ -296,6 +328,11 @@ module.exports = async (req, res) => {
       if (!up.ok) {
         const errText = await up.text().catch(() => '');
         return sendJson(res, 500, { ok: false, error: `Profile update failed: ${errText}` });
+      }
+
+      if (oldLogoUrl && oldLogoUrl !== logoUrl) {
+        const oldLogoPath = extractStoragePath(oldLogoUrl);
+        if (oldLogoPath) await deleteStoragePaths(token, [oldLogoPath]);
       }
 
       // Sync developer name & logo across their published apps
@@ -321,7 +358,7 @@ module.exports = async (req, res) => {
       });
     }
 
-    // 6. Publish or Update an App
+    // 6. Publish or Update an App (auto-deletes old replaced APK/icon/screenshots from storage!)
     if (action === 'publish' && req.method === 'POST') {
       const body = await readBody(req);
       const profRes = await fetch(`${SB_URL}/rest/v1/play_developers?id=eq.${userId}&select=*`, {
@@ -360,6 +397,19 @@ module.exports = async (req, res) => {
       const requestedId = String(body.id || '').trim();
       const appId = requestedId || `dev_${slugify(name)}_${Date.now().toString(36)}`;
 
+      // Fetch previous release record (if updating) so we can delete replaced APK/assets after saving
+      let oldRow = null;
+      if (requestedId) {
+        const oldRes = await fetch(
+          `${SB_URL}/rest/v1/play_apps?id=eq.${encodeURIComponent(requestedId)}&owner_id=eq.${userId}&select=apk_download_url,icon_url,screenshot_urls`,
+          { headers: restHeaders(token) }
+        ).catch(() => null);
+        const oldRows = oldRes && oldRes.ok ? await oldRes.json().catch(() => []) : [];
+        if (Array.isArray(oldRows) && oldRows.length > 0) {
+          oldRow = oldRows[0];
+        }
+      }
+
       const rowPayload = {
         id: appId,
         owner_id: userId,
@@ -396,14 +446,45 @@ module.exports = async (req, res) => {
         return sendJson(res, 500, { ok: false, error: `Publish failed: ${errText}` });
       }
       const saved = await ins.json().catch(() => [rowPayload]);
-      return sendJson(res, 200, { ok: true, app: mapAppRow(Array.isArray(saved) ? saved[0] : saved) });
+
+      // Clean up old replaced release APK, icon, and removed screenshots from play-assets bucket
+      let cleanedOldFiles = 0;
+      if (oldRow) {
+        const stalePaths = [];
+        if (oldRow.apk_download_url && oldRow.apk_download_url !== apkUrl) {
+          stalePaths.push(extractStoragePath(oldRow.apk_download_url));
+        }
+        if (oldRow.icon_url && oldRow.icon_url !== iconUrl) {
+          stalePaths.push(extractStoragePath(oldRow.icon_url));
+        }
+        const oldShots = Array.isArray(oldRow.screenshot_urls) ? oldRow.screenshot_urls : [];
+        for (const s of oldShots) {
+          if (s && !screenshotUrls.includes(s)) {
+            stalePaths.push(extractStoragePath(s));
+          }
+        }
+        cleanedOldFiles = await deleteStoragePaths(token, stalePaths);
+      }
+
+      return sendJson(res, 200, {
+        ok: true,
+        cleanedOldFiles,
+        app: mapAppRow(Array.isArray(saved) ? saved[0] : saved)
+      });
     }
 
-    // 7. Delete an App owned by this Developer
+    // 7. Delete an App owned by this Developer (and delete all its stored APK/icon/screenshots!)
     if (action === 'delete' && req.method === 'POST') {
       const body = await readBody(req);
       const id = String(body.id || '').trim();
       if (!id) return sendJson(res, 400, { ok: false, error: 'App id is required.' });
+
+      const oldRes = await fetch(
+        `${SB_URL}/rest/v1/play_apps?id=eq.${encodeURIComponent(id)}&owner_id=eq.${userId}&select=apk_download_url,icon_url,screenshot_urls`,
+        { headers: restHeaders(token) }
+      ).catch(() => null);
+      const oldRows = oldRes && oldRes.ok ? await oldRes.json().catch(() => []) : [];
+      const oldRow = Array.isArray(oldRows) && oldRows.length > 0 ? oldRows[0] : null;
 
       const del = await fetch(`${SB_URL}/rest/v1/play_apps?id=eq.${encodeURIComponent(id)}&owner_id=eq.${userId}`, {
         method: 'DELETE',
@@ -413,7 +494,18 @@ module.exports = async (req, res) => {
         const errText = await del.text().catch(() => '');
         return sendJson(res, 500, { ok: false, error: `Delete failed: ${errText}` });
       }
-      return sendJson(res, 200, { ok: true, deletedId: id });
+
+      let cleanedOldFiles = 0;
+      if (oldRow) {
+        const paths = [
+          extractStoragePath(oldRow.apk_download_url),
+          extractStoragePath(oldRow.icon_url),
+          ...(Array.isArray(oldRow.screenshot_urls) ? oldRow.screenshot_urls.map(extractStoragePath) : [])
+        ];
+        cleanedOldFiles = await deleteStoragePaths(token, paths);
+      }
+
+      return sendJson(res, 200, { ok: true, deletedId: id, cleanedOldFiles });
     }
 
     return sendJson(res, 400, { ok: false, error: `Unknown action: ${action}` });
