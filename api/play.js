@@ -1,5 +1,5 @@
 // Xcluice Play Custom Backend Server (Vercel Serverless Node.js API)
-// Optimized for low-latency mobile networks: minimal hops + inline uploadTarget
+// Isolated developer namespace so signups never collide with fosthub_users_username_key
 
 const SB_URL = 'https://wwtuuhugmgvopmlrgery.supabase.co';
 const SB_KEY = 'sb_publishable_iJjSbOidy7ysX7wQ6pij6Q_fK3YHyGN';
@@ -33,12 +33,20 @@ async function readBody(req) {
   });
 }
 
-function normalizeEmail(input) {
+function cleanHandle(input) {
+  return String(input || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, '');
+}
+
+function devEmailCandidates(input) {
   const s = String(input || '').trim().toLowerCase();
-  if (!s) return '';
-  if (s.includes('@')) return s;
-  const clean = s.replace(/[^a-z0-9._-]/g, '');
-  return clean ? `${clean}@${AUTH_DOMAIN}` : '';
+  if (!s) return [];
+  if (s.includes('@')) return [s];
+  const h = cleanHandle(s);
+  if (!h) return [];
+  return [`playdev.${h}@${AUTH_DOMAIN}`, `${h}@${AUTH_DOMAIN}`];
 }
 
 function getBearerToken(req) {
@@ -119,14 +127,17 @@ module.exports = async (req, res) => {
       return sendJson(res, 200, { ok: true, count: apps.length, apps });
     }
 
-    // 2. Register a new Developer Account (single fast auth hop + best-effort profile file)
+    // 2. Register a new Developer Account
     if (action === 'register' && req.method === 'POST') {
       const body = await readBody(req);
-      const handle = String(body.username || '').trim();
-      const email = normalizeEmail(body.email || handle);
+      const rawInput = String(body.email || body.username || '').trim();
       const password = String(body.password || '');
       const companyName = String(body.companyName || '').trim();
       const logoUrl = String(body.logoUrl || '').trim();
+
+      const candidates = devEmailCandidates(rawInput);
+      const email = candidates[0] || '';
+      const displayHandle = rawInput.includes('@') ? rawInput.split('@')[0] : cleanHandle(rawInput);
 
       if (!email || password.length < 6 || !companyName) {
         return sendJson(res, 400, {
@@ -135,6 +146,9 @@ module.exports = async (req, res) => {
         });
       }
 
+      // Unique internal username avoids any collision with fosthub_users_username_key trigger
+      const uniqueTriggerUsername = `playdev_${slugify(displayHandle).slice(0, 18)}_${Date.now().toString(36)}`;
+
       const signUpRes = await fetch(`${SB_URL}/auth/v1/signup`, {
         method: 'POST',
         headers: { apikey: SB_KEY, 'Content-Type': 'application/json' },
@@ -142,9 +156,11 @@ module.exports = async (req, res) => {
           email,
           password,
           data: {
+            username: uniqueTriggerUsername,
+            display_name: companyName,
             company_name: companyName,
             logo_url: logoUrl,
-            handle: handle || email.split('@')[0]
+            handle: displayHandle
           }
         })
       });
@@ -158,13 +174,12 @@ module.exports = async (req, res) => {
       const userId = signUpData.user.id;
       const profile = {
         userId,
-        username: handle || email.split('@')[0],
+        username: displayHandle,
         email,
         companyName,
         logoUrl,
         createdAt: new Date().toISOString()
       };
-      // Save profile JSON (best-effort so registration never times out)
       await writeStorageJson(`${PREFIX}/devs/${userId}.json`, token, profile).catch(() => {});
 
       return sendJson(res, 200, {
@@ -176,24 +191,38 @@ module.exports = async (req, res) => {
       });
     }
 
-    // 3. Sign in to an existing Developer Account
+    // 3. Sign in to an existing Developer Account (supports both new playdev accounts & existing Xcluice accounts)
     if (action === 'login' && req.method === 'POST') {
       const body = await readBody(req);
-      const email = normalizeEmail(body.email || body.username);
+      const rawInput = String(body.email || body.username || '').trim();
       const password = String(body.password || '');
-      if (!email || !password) {
+      const candidates = devEmailCandidates(rawInput);
+
+      if (candidates.length === 0 || !password) {
         return sendJson(res, 400, { ok: false, error: 'Username/email and password are required.' });
       }
 
-      const loginRes = await fetch(`${SB_URL}/auth/v1/token?grant_type=password`, {
-        method: 'POST',
-        headers: { apikey: SB_KEY, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
-      });
-      const loginData = await loginRes.json().catch(() => ({}));
-      if (!loginRes.ok || !loginData.access_token || !loginData.user) {
-        const msg = loginData.error_description || loginData.msg || 'Invalid credentials.';
-        return sendJson(res, 401, { ok: false, error: msg });
+      let loginData = null;
+      let matchedEmail = '';
+      let lastError = 'Invalid login credentials.';
+
+      for (const email of candidates) {
+        const loginRes = await fetch(`${SB_URL}/auth/v1/token?grant_type=password`, {
+          method: 'POST',
+          headers: { apikey: SB_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        });
+        const data = await loginRes.json().catch(() => ({}));
+        if (loginRes.ok && data.access_token && data.user) {
+          loginData = data;
+          matchedEmail = email;
+          break;
+        }
+        lastError = data.error_description || data.msg || lastError;
+      }
+
+      if (!loginData) {
+        return sendJson(res, 401, { ok: false, error: lastError });
       }
 
       const token = loginData.access_token;
@@ -203,9 +232,9 @@ module.exports = async (req, res) => {
         const meta = loginData.user.user_metadata || {};
         profile = {
           userId,
-          username: meta.handle || email.split('@')[0],
-          email,
-          companyName: meta.company_name || (meta.handle || email.split('@')[0]),
+          username: meta.handle || rawInput.split('@')[0],
+          email: matchedEmail,
+          companyName: meta.company_name || meta.display_name || (meta.handle || rawInput.split('@')[0]),
           logoUrl: meta.logo_url || '',
           createdAt: new Date().toISOString()
         };
@@ -288,7 +317,7 @@ module.exports = async (req, res) => {
       const meta = user.user_metadata || {};
       const profile = await readPublicJson(`${PREFIX}/devs/${userId}.json`, {
         userId,
-        companyName: meta.company_name || (user.email || 'Developer').split('@')[0],
+        companyName: meta.company_name || meta.display_name || (user.email || 'Developer').split('@')[0],
         logoUrl: meta.logo_url || ''
       });
 
