@@ -1,12 +1,5 @@
 // Xcluice Play Custom Backend Server (Vercel Serverless Node.js API)
-// Endpoints:
-//   GET  /api/play?action=catalog
-//   POST /api/play?action=register
-//   POST /api/play?action=login
-//   POST /api/play?action=profile
-//   POST /api/play?action=publish
-//   POST /api/play?action=delete
-//   GET  /api/play?action=upload_target
+// Optimized for low-latency mobile networks: minimal hops + inline uploadTarget
 
 const SB_URL = 'https://wwtuuhugmgvopmlrgery.supabase.co';
 const SB_KEY = 'sb_publishable_iJjSbOidy7ysX7wQ6pij6Q_fK3YHyGN';
@@ -52,6 +45,15 @@ function getBearerToken(req) {
   const auth = req.headers.authorization || req.headers.Authorization || '';
   const m = /^Bearer\s+(.+)$/i.exec(String(auth).trim());
   return m ? m[1].trim() : '';
+}
+
+function buildUploadTarget(userId) {
+  return {
+    uploadBaseUrl: `${SB_URL}/storage/v1/object/${BUCKET}`,
+    publicBaseUrl: `${SB_URL}/storage/v1/object/public/${BUCKET}`,
+    apiKey: SB_KEY,
+    prefix: `${PREFIX}/uploads/${userId}`
+  };
 }
 
 async function verifyUser(token) {
@@ -117,7 +119,7 @@ module.exports = async (req, res) => {
       return sendJson(res, 200, { ok: true, count: apps.length, apps });
     }
 
-    // 2. Register a new Developer Account
+    // 2. Register a new Developer Account (single fast auth hop + best-effort profile file)
     if (action === 'register' && req.method === 'POST') {
       const body = await readBody(req);
       const handle = String(body.username || '').trim();
@@ -139,7 +141,11 @@ module.exports = async (req, res) => {
         body: JSON.stringify({
           email,
           password,
-          data: { company_name: companyName, handle: handle || email.split('@')[0] }
+          data: {
+            company_name: companyName,
+            logo_url: logoUrl,
+            handle: handle || email.split('@')[0]
+          }
         })
       });
       const signUpData = await signUpRes.json().catch(() => ({}));
@@ -158,13 +164,15 @@ module.exports = async (req, res) => {
         logoUrl,
         createdAt: new Date().toISOString()
       };
-      await writeStorageJson(`${PREFIX}/devs/${userId}.json`, token, profile);
+      // Save profile JSON (best-effort so registration never times out)
+      await writeStorageJson(`${PREFIX}/devs/${userId}.json`, token, profile).catch(() => {});
 
       return sendJson(res, 200, {
         ok: true,
         token,
         refreshToken: signUpData.refresh_token || '',
-        developer: profile
+        developer: profile,
+        uploadTarget: buildUploadTarget(userId)
       });
     }
 
@@ -198,7 +206,7 @@ module.exports = async (req, res) => {
           username: meta.handle || email.split('@')[0],
           email,
           companyName: meta.company_name || (meta.handle || email.split('@')[0]),
-          logoUrl: '',
+          logoUrl: meta.logo_url || '',
           createdAt: new Date().toISOString()
         };
         await writeStorageJson(`${PREFIX}/devs/${userId}.json`, token, profile).catch(() => {});
@@ -208,7 +216,8 @@ module.exports = async (req, res) => {
         ok: true,
         token,
         refreshToken: loginData.refresh_token || '',
-        developer: profile
+        developer: profile,
+        uploadTarget: buildUploadTarget(userId)
       });
     }
 
@@ -220,26 +229,24 @@ module.exports = async (req, res) => {
     }
     const userId = user.id;
 
-    // 4. Direct binary upload target (for logos, app icons, screenshots, and large APKs)
+    // 4. Direct binary upload target
     if (action === 'upload_target' && req.method === 'GET') {
       return sendJson(res, 200, {
         ok: true,
-        uploadBaseUrl: `${SB_URL}/storage/v1/object/${BUCKET}`,
-        publicBaseUrl: `${SB_URL}/storage/v1/object/public/${BUCKET}`,
-        apiKey: SB_KEY,
-        prefix: `${PREFIX}/uploads/${userId}`
+        ...buildUploadTarget(userId)
       });
     }
 
     // 5. Update Developer Profile (Company Name + Company Logo)
     if (action === 'profile' && req.method === 'POST') {
       const body = await readBody(req);
+      const meta = user.user_metadata || {};
       const existing = await readPublicJson(`${PREFIX}/devs/${userId}.json`, {
         userId,
-        username: (user.email || '').split('@')[0],
+        username: meta.handle || (user.email || '').split('@')[0],
         email: user.email || '',
-        companyName: '',
-        logoUrl: '',
+        companyName: meta.company_name || '',
+        logoUrl: meta.logo_url || '',
         createdAt: new Date().toISOString()
       });
 
@@ -257,7 +264,6 @@ module.exports = async (req, res) => {
       };
       await writeStorageJson(`${PREFIX}/devs/${userId}.json`, token, updated);
 
-      // Sync updated developer company name & logo across their published apps
       const catalog = await readPublicJson(CATALOG_PATH, { apps: [] });
       if (Array.isArray(catalog.apps) && catalog.apps.length > 0) {
         let changed = false;
@@ -276,13 +282,14 @@ module.exports = async (req, res) => {
       return sendJson(res, 200, { ok: true, developer: updated });
     }
 
-    // 6. Publish or Update an App (direct APK upload URL or GitHub repo / external APK URL)
+    // 6. Publish or Update an App
     if (action === 'publish' && req.method === 'POST') {
       const body = await readBody(req);
+      const meta = user.user_metadata || {};
       const profile = await readPublicJson(`${PREFIX}/devs/${userId}.json`, {
         userId,
-        companyName: (user.email || 'Developer').split('@')[0],
-        logoUrl: ''
+        companyName: meta.company_name || (user.email || 'Developer').split('@')[0],
+        logoUrl: meta.logo_url || ''
       });
 
       const name = String(body.name || '').trim();
