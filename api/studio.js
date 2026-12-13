@@ -1,8 +1,8 @@
 // Vercel Serverless API for Xcluice Play Studio (Cloud Android APK Builder)
 // Requires env var: GITHUB_TOKEN (GitHub PAT with repo + workflow scopes)
 
-const SB_URL = process.env.SUPABASE_URL || 'https://xcbqhpuvcjdmchbkrjsd.supabase.co';
-const SB_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_DDJhH8vB4roYrjrOxiigNQ_yfdqPhB4';
+const SB_URL = 'https://xcbqhpuvcjdmchbkrjsd.supabase.co';
+const SB_KEY = 'sb_publishable_DDJhH8vB4roYrjrOxiigNQ_yfdqPhB4';
 const BUILDER_OWNER = 'Xcluice';
 const BUILDER_REPO = 'XcluiceStudioBuilder';
 const WORKFLOW_FILE = 'build-studio-app.yml';
@@ -137,7 +137,6 @@ module.exports = async (req, res) => {
   const action = (urlObj.searchParams.get('action') || '').toLowerCase();
 
   try {
-    // 1. Poll build status (public read by buildId)
     if (action === 'status' && req.method === 'GET') {
       const buildId = String(urlObj.searchParams.get('buildId') || '').trim();
       if (!buildId || !/^[a-zA-Z0-9_-]{4,40}$/.test(buildId)) {
@@ -148,7 +147,6 @@ module.exports = async (req, res) => {
       const base = `https://api.github.com/repos/${BUILDER_OWNER}/${BUILDER_REPO}`;
       const tag = `build-${buildId}`;
 
-      // Fast check: is the GitHub Release already published?
       const relRes = await fetch(`${base}/releases/tags/${encodeURIComponent(tag)}`, { headers });
       if (relRes.ok) {
         const rel = await relRes.json();
@@ -168,7 +166,6 @@ module.exports = async (req, res) => {
         }
       }
 
-      // Otherwise check workflow runs
       const runsRes = await fetch(`${base}/actions/workflows/${WORKFLOW_FILE}/runs?per_page=15`, { headers });
       if (!runsRes.ok) {
         return sendJson(res, 200, { ok: true, status: 'queued', buildId });
@@ -216,7 +213,6 @@ module.exports = async (req, res) => {
       });
     }
 
-    // 2. Trigger new APK build (requires signed-in Xcluice Play developer)
     if (action === 'build' && req.method === 'POST') {
       const token = getBearerToken(req);
       const user = await verifyUser(token);

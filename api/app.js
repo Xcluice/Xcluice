@@ -1,6 +1,6 @@
 // Branded Shareable App Landing Page: https://xcluice.vercel.app/app/<id>
-const SB_URL = process.env.SUPABASE_URL || 'https://xcbqhpuvcjdmchbkrjsd.supabase.co';
-const SB_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_DDJhH8vB4roYrjrOxiigNQ_yfdqPhB4';
+const SB_URL = 'https://xcbqhpuvcjdmchbkrjsd.supabase.co';
+const SB_KEY = 'sb_publishable_DDJhH8vB4roYrjrOxiigNQ_yfdqPhB4';
 
 function esc(s) {
   return String(s || '')
@@ -91,9 +91,9 @@ ${iconUrl ? `<meta property="og:image" content="${esc(iconUrl)}"/>` : ''}
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=120');
     return res.end(html);
-  } catch {
+  } catch (err) {
     res.statusCode = 500;
     res.setHeader('Content-Type', 'text/plain');
-    return res.end('Error loading app page');
+    return res.end('Error loading app page: ' + (err && err.message ? err.message : 'unknown'));
   }
 };
