@@ -285,6 +285,35 @@ module.exports = async (req, res) => {
       });
     }
 
+    // 3b. Silent Token Refresh (keeps developer signed in indefinitely!)
+    if (action === 'refresh' && req.method === 'POST') {
+      const body = await readBody(req);
+      const refreshToken = String(body.refreshToken || body.refresh_token || '').trim();
+      if (!refreshToken) {
+        return sendJson(res, 400, { ok: false, error: 'Refresh token is required.' });
+      }
+
+      const refRes = await fetch(`${SB_URL}/auth/v1/token?grant_type=refresh_token`, {
+        method: 'POST',
+        headers: { apikey: SB_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: refreshToken })
+      });
+      const refData = await refRes.json().catch(() => ({}));
+      if (!refRes.ok || !refData.access_token || !refData.user) {
+        const msg = refData.error_description || refData.msg || 'Could not refresh session.';
+        return sendJson(res, 401, { ok: false, error: msg });
+      }
+
+      const userId = refData.user.id;
+      return sendJson(res, 200, {
+        ok: true,
+        token: refData.access_token,
+        refreshToken: refData.refresh_token || refreshToken,
+        userId,
+        uploadTarget: buildUploadTarget(userId)
+      });
+    }
+
     // Authenticated endpoints below
     const token = getBearerToken(req);
     const user = await verifyUser(token);
@@ -397,7 +426,6 @@ module.exports = async (req, res) => {
       const requestedId = String(body.id || '').trim();
       const appId = requestedId || `dev_${slugify(name)}_${Date.now().toString(36)}`;
 
-      // Fetch previous release record (if updating) so we can delete replaced APK/assets after saving
       let oldRow = null;
       if (requestedId) {
         const oldRes = await fetch(
@@ -447,7 +475,6 @@ module.exports = async (req, res) => {
       }
       const saved = await ins.json().catch(() => [rowPayload]);
 
-      // Clean up old replaced release APK, icon, and removed screenshots from play-assets bucket
       let cleanedOldFiles = 0;
       if (oldRow) {
         const stalePaths = [];
