@@ -215,7 +215,6 @@ fun ChatThread(person: ChatUser) {
             val newGroup = prev == null || newDay || prev.uid != m.uid || (m.createdMs - prev.createdMs) > 5 * 60_000
             if (newDay) out.add(TItem.Day(dayLabel(m.createdMs), "d_${day}_${m.id}"))
             val isMe = m.uid == me.id
-            if (newGroup) out.add(TItem.Head(m, isMe, prev == null || newDay))
             out.add(TItem.Bubble(m, isMe))
             prev = m; prevDay = day
         }
@@ -262,7 +261,7 @@ fun ChatThread(person: ChatUser) {
                                 Modifier.size(44.dp).popInDelay(idx * 28L).pressable(true, 0.82f) {
                                     App.react(target.id, e)
                                     selectedIds = emptySet()
-                                }.clip(CircleShape).background(if (e == myEmoji) Color(0x380FADFF) else Glass),
+                                }.clip(CircleShape).background(if (e == myEmoji) Color(0x383390EC) else Glass),
                                 contentAlignment = Alignment.Center
                             ) { T(e, 24.sp) }
                         }
@@ -421,14 +420,13 @@ private fun ThreadHeader(person: ChatUser) {
     val active = !isBlk && age < 60_000
 
     Row(
-        Modifier.fillMaxWidth().background(Ink.copy(alpha = 0.96f)).statusBarsPadding()
-            .drawBehind { drawLine(Hair, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().background(TgBar).statusBarsPadding()
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Box(
-            Modifier.size(36.dp).pressable(true, 0.86f) { App.closeThread() }.clip(CircleShape).background(Glass),
+            Modifier.size(36.dp).pressable(true, 0.86f) { App.closeThread() }.clip(CircleShape),
             contentAlignment = Alignment.Center
         ) { Glyph(G.BACK, 22.dp, Color.White, sw = 2.4f) }
         Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
@@ -476,7 +474,7 @@ private fun ThreadHeader(person: ChatUser) {
 private fun TypingDots() {
     val t = rememberInfiniteTransition(label = "ty")
     Row(verticalAlignment = Alignment.CenterVertically) {
-        T("typing", 12.sp, FontWeight.SemiBold, Color(0xFF0FADFF))
+        T("typing", 12.sp, FontWeight.SemiBold, TgBlue)
         Spacer(Modifier.width(3.dp))
         for (i in 0 until 3) {
             val y by t.animateFloat(
@@ -490,7 +488,7 @@ private fun TypingDots() {
                         translationY = -3.dp.toPx() * k
                         alpha = 0.4f + 0.6f * k
                     }
-                    .clip(CircleShape).background(Color(0xFF0FADFF))
+                    .clip(CircleShape).background(TgBlue)
             )
         }
     }
@@ -565,7 +563,7 @@ private fun ThreadMessages(
                         horizontalArrangement = if (it.isMe) Arrangement.End else Arrangement.Start
                     ) {
                         if (!it.isMe) {
-                            T(it.m.name.uppercase(), 11.5f.sp, FontWeight.ExtraBold, Color(0xFF0FADFF), spacing = 0.6.sp)
+                            T(it.m.name.uppercase(), 11.5f.sp, FontWeight.ExtraBold, TgBlue, spacing = 0.6.sp)
                             Spacer(Modifier.width(8.dp))
                         }
                         T(fmtClock(it.m.createdMs), 11.sp, color = Color(0xFF6B6B70))
@@ -628,7 +626,7 @@ private fun BubbleRow(
     val haptic = LocalHapticFeedback.current
     val maxW = (LocalConfiguration.current.screenWidthDp * 0.8f).dp
     val flash by animateColorAsState(if (App.flashId == m.id) Color(0x33FFFFFF) else Color.Transparent, tween(450), label = "fl")
-    val selBg by animateColorAsState(if (selected) Color(0x280FADFF) else Color.Transparent, tween(160), label = "sel")
+    val selBg by animateColorAsState(if (selected) Color(0x283390EC) else Color.Transparent, tween(160), label = "sel")
 
     Row(
         Modifier.fillMaxWidth()
@@ -661,15 +659,15 @@ private fun BubbleRow(
             Box(Modifier.widthIn(max = maxW)) {
                 val mediaOnly = m.isImage && m.imageCaption.isBlank() && m.replyTo == null
                 val shape = if (mediaOnly) RoundedCornerShape(18.dp)
-                else RoundedCornerShape(20.dp, 20.dp, if (isMe) 6.dp else 20.dp, if (isMe) 20.dp else 6.dp)
+                else RoundedCornerShape(18.dp, 18.dp, if (isMe) 4.dp else 18.dp, if (isMe) 18.dp else 4.dp)
                 Box(
                     Modifier
                         .clip(shape)
                         .then(
                             when {
                                 mediaOnly -> Modifier
-                                isMe -> Modifier.background(Brush.linearGradient(listOf(Color(0xFF0FADFF), Color(0xFF00C7C0)), androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset.Infinite))
-                                else -> Modifier.background(Glass)
+                                isMe -> Modifier.background(TgOut)
+                                else -> Modifier.background(TgIn)
                             }
                         )
                         .drawBehind { drawRect(flash) }
@@ -712,6 +710,13 @@ private fun BubbleRow(
                             !selecting && firstUrl(m.text) != null -> LinkText(m.text, 16.sp, Color.White, lineHeight = 22.sp, linkColor = Color.White)
                             else -> T(m.text, 16.sp, color = Color.White, lineHeight = 22.sp)
                         }
+                        if (!m.isImage) Row(
+                            Modifier.align(Alignment.End).padding(top = 1.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            T(fmtClock(m.createdMs), 11.sp, color = if (isMe) Color(0xB3FFFFFF) else TgTime)
+                            if (isMe) T(if (m.temp) "\u25CB" else "\u2713", 11.sp, FontWeight.Bold, Color(0xB3FFFFFF))
+                        }
                     }
                 }
                 BurstLayer(m.id, Modifier.align(Alignment.Center))
@@ -721,7 +726,7 @@ private fun BubbleRow(
                 val mine = rs.any { it.uid == me }
                 Row(
                     Modifier.padding(horizontal = 8.dp).offset(y = (-6).dp).popIn()
-                        .clip(CircleShape).background(if (mine) Color(0x380FADFF) else Glass)
+                        .clip(CircleShape).background(if (mine) Color(0x383390EC) else Glass)
                         .padding(horizontal = 9.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -919,7 +924,7 @@ private fun ImageDraftOverlay(
                 Box(
                     Modifier.size(46.dp).pressable(true, 0.86f) { onSend(uris, caption) }
                         .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(Color(0xFF0FADFF), Color(0xFF00D4C8)), Offset.Zero, Offset.Infinite)),
+                        .background(TgBlue),
                     contentAlignment = Alignment.Center
                 ) { Glyph(G.SEND, 20.dp, Color.White, sw = 2.4f) }
             }
@@ -1164,11 +1169,11 @@ private fun VoiceBubble(m: Msg, isMe: Boolean) {
     val playing = VoicePlayer.playingId == m.id
     val bars = remember(m.id) { barHeights(m.id) }
     val shown = if (playing && VoicePlayer.seconds > 0f) fmtDur(VoicePlayer.seconds) else fmtDur(m.audioDur.toFloat())
-    val fg = if (isMe) Color.White else Color(0xFF0FADFF)
+    val fg = if (isMe) Color.White else TgBlue
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(end = 10.dp)) {
         Box(
             Modifier.size(36.dp).pressable(true, 0.86f) { VoicePlayer.toggle(m.id, m.audioUrl) }
-                .clip(CircleShape).background(if (isMe) Color.White else Color(0xFF0FADFF)),
+                .clip(CircleShape).background(if (isMe) Color.White else TgBlue),
             contentAlignment = Alignment.Center
         ) {
             AnimatedContent(
@@ -1252,8 +1257,7 @@ private fun Composer(onPickImages: (List<Uri>) -> Unit) {
     val inputBg by animateColorAsState(if (focused) Color(0xFF232326) else Glass, tween(200), label = "inBg")
 
     Column(
-        Modifier.fillMaxWidth().background(Ink.copy(alpha = 0.96f))
-            .drawBehind { drawLine(Hair, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
+        Modifier.fillMaxWidth().background(TgBar)
             .navigationBarsPadding().imePadding()
             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp)
     ) {
@@ -1376,7 +1380,7 @@ private fun Composer(onPickImages: (List<Uri>) -> Unit) {
                     ) { has ->
                         if (has) {
                             Box(
-                                Modifier.size(42.dp).pressable(true, 0.86f) { send() }.clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF0FADFF), Color(0xFF00D4C8)), androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset.Infinite)),
+                                Modifier.size(42.dp).pressable(true, 0.86f) { send() }.clip(CircleShape).background(TgBlue),
                                 contentAlignment = Alignment.Center
                             ) { Glyph(G.SEND, 19.dp, Color.White, sw = 2.4f) }
                         } else {

@@ -67,6 +67,8 @@ import com.xcluice.app.data.ChatUser
 import com.xcluice.app.data.Msg
 import com.xcluice.app.data.agoShort
 import com.xcluice.app.data.parseMs
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.drawWithContent
 import com.xcluice.app.state.App
 
 private data class ChatRow(
@@ -85,11 +87,13 @@ fun ChatTab() {
     if (t != null) last = t
     BackHandler(t != null) { App.closeThread() }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        ChatList()
+        val par by animateFloatAsState(if (t != null) 1f else 0f, tween(300, easing = OutExpo), label = "par")
+        Box(Modifier.fillMaxSize().graphicsLayer { translationX = -par * size.width * 0.22f }
+            .drawWithContent { drawContent(); if (par > 0f) drawRect(Color.Black.copy(alpha = 0.45f * par)) }) { ChatList() }
         AnimatedVisibility(
             visible = t != null,
-            enter = slideInHorizontally(tween(360, easing = OutExpo)) { it } + fadeIn(tween(200)),
-            exit = slideOutHorizontally(tween(240)) { it } + fadeOut(tween(240))
+            enter = slideInHorizontally(tween(300, easing = OutExpo)) { it },
+            exit = slideOutHorizontally(tween(240, easing = OutExpo)) { it }
         ) {
             last?.let { ChatThread(it) }
         }
@@ -159,8 +163,7 @@ private fun ChatList() {
         Column(Modifier.fillMaxSize()) {
             // header
             Box(
-                Modifier.fillMaxWidth().background(Ink.copy(alpha = 0.96f)).statusBarsPadding()
-                    .drawBehind { drawLine(Hair, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
+                Modifier.fillMaxWidth().background(TgBar).statusBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 Box(Modifier.align(Alignment.CenterStart).pressable(true, 0.88f) { App.tab = 2 }) {
@@ -240,12 +243,12 @@ private fun ChatList() {
             visible = !searchOpen,
             enter = scaleIn(spring(0.62f, Spring.StiffnessMedium), 0.7f) + fadeIn(tween(180)),
             exit = scaleOut(tween(140), 0.7f) + fadeOut(tween(140)),
-            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 18.dp, bottom = 90.dp)
+            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 74.dp)
         ) {
             Box(
-                Modifier.size(54.dp).pressable(true, 0.88f) { searchOpen = true }.clip(CircleShape).background(Color.White),
+                Modifier.size(56.dp).pressable(true, 0.88f) { searchOpen = true }.clip(CircleShape).background(TgBlue),
                 contentAlignment = Alignment.Center
-            ) { Glyph(G.CHATPLUS, 26.dp, Color.Black) }
+            ) { Glyph(G.CHATPLUS, 26.dp, Color.White) }
         }
     }
 }
@@ -262,11 +265,6 @@ private fun ChatRowView(r: ChatRow, index: Int, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(62.dp), contentAlignment = Alignment.Center) {
-            if (r.unread) {
-                val t = rememberInfiniteTransition(label = "ring")
-                val a by t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "ra")
-                Box(Modifier.size(62.dp).graphicsLayer { alpha = a }.border(2.5.dp, Brush.linearGradient(listOf(Color(0xFF0FADFF), Color(0xFF00E5C3)), androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset.Infinite), CircleShape))
-            }
             Avatar(u.photo, u.email.ifBlank { u.name }, 54.dp, Modifier.pressable(true, 0.88f) { App.openProfile(com.xcluice.app.data.Who(u.name, u.email, u.photo, u.uid)) })
             if (r.activeNow) {
                 val t = rememberInfiniteTransition(label = "dot")
@@ -274,7 +272,7 @@ private fun ChatRowView(r: ChatRow, index: Int, modifier: Modifier = Modifier) {
                 Box(
                     Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 4.dp)
                         .size(15.dp).graphicsLayer { scaleX = s; scaleY = s }
-                        .border(2.5.dp, Color.Black, CircleShape).padding(2.5.dp).clip(CircleShape).background(Green)
+                        .border(2.5.dp, Color.Black, CircleShape).padding(2.5.dp).clip(CircleShape).background(TgBlue)
                 )
             }
         }
@@ -286,33 +284,20 @@ private fun ChatRowView(r: ChatRow, index: Int, modifier: Modifier = Modifier) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 T(u.name, 16.5f.sp, FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
                 if (App.isVerified(u.uid, u.email)) Tick(14.dp)
+                Spacer(Modifier.weight(1f))
+                if (r.last != null) T(agoShort(r.lastTs), 12.sp, color = if (r.unread) TgBlue else TgTime, maxLines = 1)
             }
             Spacer(Modifier.height(3.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val last = r.last
-                if (isBlocked) {
-                    T("Blocked", 13.5f.sp, color = Muted, maxLines = 1)
-                } else if (last == null) {
-                    if (r.activeNow) { Dot(7.dp, Green); T("Active now", 13.5f.sp, color = Muted, maxLines = 1) }
-                    else T("Tap to chat", 13.5f.sp, color = Muted, maxLines = 1)
-                } else {
-                    val label = if (r.unread) "New Chat" else if (r.fromThem) "Received" else "Sent"
-                    val mediaSuffix = when {
-                        last.isAudio -> " · Voice"
-                        last.isGif -> " · GIF"
-                        last.isSticker -> " · Sticker"
-                        last.isImage -> " · Photo"
-                        else -> ""
-                    }
-                    if (r.unread) Dot(8.dp, Color(0xFF0FADFF))
-                    else Glyph(if (r.fromThem) G.CHAT else G.SEND, 14.dp, Muted, sw = 2.2f)
-                    T(
-                        label + mediaSuffix, 13.5f.sp,
-                        if (r.unread) FontWeight.SemiBold else FontWeight.Normal,
-                        if (r.unread) Color(0xFF0FADFF) else Muted, maxLines = 1
-                    )
-                    T("·", 13.5f.sp, color = Muted)
-                    T(agoShort(r.lastTs), 13.5f.sp, color = Muted, maxLines = 1)
+                val line = when {
+                    isBlocked -> "Blocked"
+                    last == null -> if (r.activeNow) "online" else "Tap to chat"
+                    else -> (if (!r.fromThem) "You: " else "") + last.preview.replace('\n', ' ')
+                }
+                T(line, 15.sp, color = if (last == null && r.activeNow) TgBlue else TgTime, maxLines = 1, modifier = Modifier.weight(1f))
+                androidx.compose.animation.AnimatedVisibility(r.unread, enter = scaleIn(spring(0.5f, Spring.StiffnessMedium)) + fadeIn(), exit = scaleOut() + fadeOut()) {
+                    Box(Modifier.size(20.dp).clip(CircleShape).background(TgBlue), contentAlignment = Alignment.Center) { T("1", 12.sp, FontWeight.Bold, Color.White) }
                 }
             }
         }
