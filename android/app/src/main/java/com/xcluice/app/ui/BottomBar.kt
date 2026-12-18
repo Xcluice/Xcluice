@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -52,7 +53,7 @@ import com.airbnb.lottie.SimpleColorFilter
 import com.airbnb.lottie.LottieProperty
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
-import com.airbnb.lottie.compose.LottieDynamicProperty
+import com.airbnb.lottie.compose.rememberLottieDynamicProperty
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.airbnb.lottie.compose.rememberLottieDynamicProperties
 import com.airbnb.lottie.model.KeyPath
@@ -143,7 +144,7 @@ private fun TabCell(tab: TabItem, on: Boolean, modifier: Modifier, onClick: () -
     val progress = remember { Animatable(if (on) 1f else 0f) }
     LaunchedEffect(on) { progress.animateTo(if (on) 1f else 0f, tween(if (on) 700 else 350, easing = FastOutSlowInEasing)) }
     val props = rememberLottieDynamicProperties(
-        LottieDynamicProperty(LottieProperty.COLOR_FILTER, { SimpleColorFilter(tint.toArgb()) }, KeyPath("**"))
+        rememberLottieDynamicProperty(LottieProperty.COLOR_FILTER, SimpleColorFilter(tint.toArgb()), "**")
     )
     Column(
         modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
