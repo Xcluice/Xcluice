@@ -56,76 +56,77 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.xcluice.app.data.defAvatar
+import com.xcluice.app.tg.TgTheme
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-// Exact Telegram Android "Night" theme tokens (DrKLO/Telegram night.attheme)
-val TgBg = Color(0xFF181819)              // windowBackgroundWhite
-val TgBgGray = Color(0xFF000000)          // windowBackgroundGray
-val TgBar = Color(0xFF232326)             // actionBarDefault
-val TgBarAction = Color(0xFF272727)       // actionBarActionModeDefault
-val TgBarSubtitle = Color(0x73F2F2F2)     // actionBarDefaultSubtitle
-val TgWallpaper = Color(0xFF0F0F10)       // chat_wallpaper
-val TgDivider = Color(0xFF000000)         // divider
-val TgRowRipple = Color(0x0DFFFFFF)       // listSelectorSDK21
-val TgText = Color(0xFFFFFFFF)            // windowBackgroundWhiteBlackText
-val TgName = Color(0xFFF1F1F1)            // chats_name
-val TgNameMsg = Color(0xFFEBEBEB)         // chats_nameMessage
-val TgSub = Color(0xFF828282)             // chats_message
-val TgDate = Color(0xFF787878)            // chats_date
-val TgGrayText = Color(0xFF868686)        // windowBackgroundWhiteGrayText3
-val TgHint = Color(0x64FFFFFF)            // chat_messagePanelHint / chat_messagePanelIcons
-val TgBlue = Color(0xFF229AF0)            // chat_messagePanelSend
-val TgBlueText = Color(0xFF64B5EF)        // windowBackgroundWhiteBlueText / dialogTextBlue2
-val TgBlueHeader = Color(0xFF6CB6F8)      // windowBackgroundWhiteBlueHeader
-val TgOnline = Color(0xFF37A4F9)          // chats_onlineCircle
-val TgBadge = Color(0xFF399EF3)           // chats_unreadCounter
-val TgBadgeMuted = Color(0xFF454545)      // chats_unreadCounterMuted
-val TgFab = Color(0xFF5EA0DB)             // chats_actionBackground
-val TgCheck = Color(0xFF46ADF3)           // chats_sentCheck / chats_sentReadCheck
-val TgOut = Color(0xFF366CAF)             // chat_outBubble
-val TgOutSelected = Color(0xFF4B7DAF)     // chat_outBubbleSelected
-val TgIn = Color(0xFF1F2123)              // chat_inBubble
-val TgInSelected = Color(0xFF314A61)      // chat_inBubbleSelected
-val TgSelectedRow = Color(0x2A5F9DE3)     // chat_selectedBackground
-val TgTime = Color(0xFF7D7F81)            // chat_inTimeText
-val TgOutTime = Color(0xFF94D3F6)         // chat_outTimeText
-val TgOutCheck = Color(0xE1C9F0FF)        // chat_outSentCheck / chat_outSentCheckRead
-val TgLinkIn = Color(0xFF79C4FC)          // chat_messageLinkIn
-val TgLinkOut = Color(0xFFAEDFFF)         // chat_messageLinkOut
-val TgReplyLineIn = Color(0xFF79C4FC)     // chat_inReplyLine
-val TgReplyLineOut = Color(0xFF7ECEFF)    // chat_outReplyLine
-val TgReplyNameIn = Color(0xFF79C4FC)     // chat_inReplyNameText
-val TgReplyNameOut = Color(0xFF9FD9FF)    // chat_outReplyNameText
-val TgServiceBg = Color(0x96373737)       // chat_serviceBackground
-val TgPanel = Color(0xFF1E1E1F)           // chat_messagePanelBackground
-val TgPanelShadow = Color(0x79000000)     // chat_messagePanelShadow
-val TgReplyPanelName = Color(0xFF62B4F9)  // chat_replyPanelName
-val TgDialog = Color(0xFF1E1E1E)          // dialogBackground
-val TgDialogGray = Color(0xFF2A2A2A)      // dialogBackgroundGray
-val TgGoDown = Color(0xFF212122)          // chat_goDownButton
-val TgOutSeekbar = Color(0xDF7DC7FF)      // chat_outAudioSeekbar
-val TgInSeekbar = Color(0xFF565656)       // chat_inAudioSeekbar
-val TgRecordCancel = Color(0xFF5DA9EC)    // chat_recordVoiceCancel
-val TgStory1 = Color(0xFF39DF3C)          // stories_circle1
-val TgStory2 = Color(0xFF4DBBFF)          // stories_circle2
-val TgRed = Color(0xFFEE686F)             // text_RedRegular
+// Exact Telegram Android theme tokens (live-reactive Dark Blue / Night from DrKLO/Telegram)
+val TgBg: Color get() = TgTheme.cBg
+val TgBgGray: Color get() = TgTheme.cBgGray
+val TgBar: Color get() = TgTheme.cBar
+val TgBarAction: Color get() = TgTheme.cBarAction
+val TgBarSubtitle: Color get() = Color(TgTheme.actionBarDefaultSubtitle)
+val TgWallpaper: Color get() = TgTheme.cWallpaper
+val TgDivider: Color get() = TgTheme.cDivider
+val TgRowRipple: Color get() = Color(TgTheme.listSelector)
+val TgText: Color get() = TgTheme.cText
+val TgTextSec: Color get() = TgTheme.cTextSec
+val TgName: Color get() = Color(TgTheme.chatsName)
+val TgNameMsg: Color get() = Color(TgTheme.chatsName)
+val TgSub: Color get() = TgTheme.cTextSec
+val TgDate: Color get() = TgTheme.cTextMuted
+val TgGrayText: Color get() = Color(TgTheme.windowBackgroundWhiteGrayText3)
+val TgHint: Color get() = Color(TgTheme.chatMessagePanelHint)
+val TgBlue: Color get() = TgTheme.cBlue
+val TgBlueText: Color get() = TgTheme.cBlueText
+val TgBlueHeader: Color get() = TgTheme.cBlueHeader
+val TgOnline: Color get() = Color(TgTheme.chatsOnlineCircle)
+val TgBadge: Color get() = TgTheme.cBadge
+val TgBadgeMuted: Color get() = Color(TgTheme.chatsUnreadCounterMuted)
+val TgFab: Color get() = TgTheme.cFab
+val TgCheck: Color get() = Color(TgTheme.chatsSentCheck)
+val TgOut: Color get() = TgTheme.cOutBubble
+val TgOutSelected: Color get() = Color(TgTheme.chatOutBubbleSelected)
+val TgIn: Color get() = TgTheme.cInBubble
+val TgInSelected: Color get() = Color(TgTheme.chatInBubbleSelected)
+val TgSelectedRow: Color get() = Color(0x2A5F9DE3)
+val TgTime: Color get() = Color(TgTheme.chatInTimeText)
+val TgOutTime: Color get() = Color(TgTheme.chatOutTimeText)
+val TgOutCheck: Color get() = Color(TgTheme.chatOutSentCheck)
+val TgLinkIn: Color get() = Color(0xFF79C4FC)
+val TgLinkOut: Color get() = Color(0xFFAEDFFF)
+val TgReplyLineIn: Color get() = Color(TgTheme.chatInReplyLine)
+val TgReplyLineOut: Color get() = Color(TgTheme.chatOutReplyLine)
+val TgReplyNameIn: Color get() = Color(TgTheme.chatInReplyLine)
+val TgReplyNameOut: Color get() = Color(TgTheme.chatOutReplyLine)
+val TgServiceBg: Color get() = Color(TgTheme.chatServiceBackground)
+val TgPanel: Color get() = TgTheme.cPanel
+val TgPanelShadow: Color get() = Color(0x55000000)
+val TgReplyPanelName: Color get() = Color(0xFF62B4F9)
+val TgDialog: Color get() = TgTheme.cDialog
+val TgDialogGray: Color get() = TgTheme.cDialogGray
+val TgGoDown: Color get() = Color(TgTheme.chatGoDownButton)
+val TgOutSeekbar: Color get() = Color(0xDF7DC7FF)
+val TgInSeekbar: Color get() = Color(0xFF565656)
+val TgRecordCancel: Color get() = Color(0xFF5DA9EC)
+val TgStory1: Color get() = Color(TgTheme.storyRingStart)
+val TgStory2: Color get() = Color(TgTheme.storyRingEnd)
+val TgRed: Color get() = TgTheme.cRed
 
-// Legacy aliases mapped onto Telegram Night tokens
-val Ink = TgBg
-val Panel = TgIn
-val Panel2 = TgDialog
-val Muted = TgSub
-val Soft = Color(0xFFB8BCC2)
-val Hair = Color(0x16FFFFFF)
-val Glass = Color(0x18FFFFFF)
-val Glass2 = Color(0xFF242528)
+// Legacy aliases mapped onto live Telegram tokens
+val Ink: Color get() = TgBg
+val Panel: Color get() = TgIn
+val Panel2: Color get() = TgDialog
+val Muted: Color get() = TgSub
+val Soft: Color get() = Color(0xFFB8BCC2)
+val Hair: Color get() = Color(0x16FFFFFF)
+val Glass: Color get() = Color(0x18FFFFFF)
+val Glass2: Color get() = TgDialogGray
 
 val OutExpo = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 
-/** Vivid colours used inside reaction bursts. */
 val Confetti = listOf(
     Color(0xFFFF4D6D), Color(0xFFFFB400), Color(0xFF2EE66B), Color(0xFF0FADFF),
     Color(0xFFB36BFF), Color(0xFFFF8A3D), Color(0xFF00E5C3), Color(0xFFFF6FB5)
@@ -155,7 +156,6 @@ fun T(
     )
 }
 
-/** Tap target with a springy squash. No ripple, no highlight. */
 fun Modifier.pressable(enabled: Boolean = true, scaleTo: Float = 0.94f, onClick: () -> Unit): Modifier = composed {
     var pressed by remember { mutableStateOf(false) }
     val s by animateFloatAsState(
@@ -172,7 +172,6 @@ fun Modifier.pressable(enabled: Boolean = true, scaleTo: Float = 0.94f, onClick:
         }
 }
 
-/** Staggered slide-up/fade-in when first shown. */
 fun Modifier.enter(index: Int = 0, dist: Dp = 24.dp): Modifier = composed {
     var go by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { go = true }
@@ -214,7 +213,7 @@ private fun DrawScope.drawGlyph(g: G, c: Color, filled: Boolean, sw: Float) {
             lineTo(14.2f, 12f)
             lineTo(4.6f, 10.4f)
             close()
-        }, c, style = if (filled) Fill else Fill)
+        }, c, style = Fill)
         G.MIC -> {
             drawRoundRect(c, Offset(9f, 3f), Size(6f, 11.5f), CornerRadius(3f, 3f), style = st)
             drawArc(c, 0f, 180f, false, Offset(5.2f, 4.5f), Size(13.6f, 13.6f), style = st)
@@ -356,7 +355,6 @@ private fun DrawScope.drawGlyph(g: G, c: Color, filled: Boolean, sw: Float) {
     }
 }
 
-/** Telegram verified scalloped blue badge with white check. */
 @Composable
 fun Tick(dp: Dp = 15.dp) {
     Canvas(Modifier.size(dp)) {
@@ -379,7 +377,6 @@ fun Tick(dp: Dp = 15.dp) {
     }
 }
 
-/** Crisp Telegram vector sent / delivered checkmarks or sending clock. */
 @Composable
 fun TgCheckmarks(sending: Boolean, doubleCheck: Boolean = true, tint: Color = TgOutCheck, dp: Dp = 14.dp) {
     Canvas(Modifier.size(width = if (doubleCheck && !sending) dp * 1.25f else dp, height = dp)) {
@@ -412,7 +409,6 @@ fun TgCheckmarks(sending: Boolean, doubleCheck: Boolean = true, tint: Color = Tg
     }
 }
 
-/** Subtle Telegram Night monochrome chat wallpaper pattern on #0F0F10. */
 @Composable
 fun TgChatWallpaper(modifier: Modifier = Modifier) {
     Canvas(modifier.background(TgWallpaper)) {
@@ -480,7 +476,6 @@ fun Spinner(dp: Dp = 22.dp, color: Color = TgBlue) {
     }
 }
 
-/** Kept for API compatibility — renders a subtle Telegram-toned ambient dot grid. */
 @Composable
 fun DotField(modifier: Modifier = Modifier, spacing: Dp = 26.dp, strength: Float = 1f) {
     val t = rememberInfiniteTransition(label = "dots")
@@ -509,11 +504,6 @@ fun Dot(dp: Dp, color: Color, modifier: Modifier = Modifier) {
     Box(modifier.size(dp).clip(CircleShape).background(color))
 }
 
-/**
- * 1:1 port of Telegram's MessageDrawable.generatePath:
- * - tail = true (last message in a group): 17dp outer radius with 8dp curved bottom tail
- * - tail = false (grouped/stacked message): 17dp outer radius, 6dp inner corner on sender side, still 8dp inset
- */
 class TgBubbleShape(private val out: Boolean, private val tail: Boolean = true) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         fun dp(v: Float) = v * density.density

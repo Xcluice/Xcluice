@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.xcluice.app.state.App
+import com.xcluice.app.tg.TgTheme
 import com.xcluice.app.ui.AuthScreen
 import com.xcluice.app.ui.ChatTab
 import com.xcluice.app.ui.ConfirmHost
@@ -85,6 +86,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(AColor.TRANSPARENT)
         )
         super.onCreate(savedInstanceState)
+        TgTheme.init(this)
         com.xcluice.app.data.Notifier.setup(applicationContext)
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 11)
@@ -170,7 +172,6 @@ private fun ShellBar(modifier: Modifier) {
     com.xcluice.app.ui.BottomBar(modifier.offset(y = off))
 }
 
-/** Telegram Bulletin-style dark floating toast. */
 @Composable
 private fun Toast() {
     val m = App.toastMsg
