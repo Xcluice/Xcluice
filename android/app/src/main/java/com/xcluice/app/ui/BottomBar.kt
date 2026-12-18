@@ -1,6 +1,5 @@
 package com.xcluice.app.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -176,7 +175,7 @@ private fun TabCell(tab: TabItem, on: Boolean, badge: Int, modifier: Modifier, o
         Spacer(Modifier.height(4.dp))
         Box(contentAlignment = Alignment.TopEnd) {
             LottieAnimation(comp, { progress.value }, Modifier.size(24.dp), dynamicProperties = props)
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = badge > 0,
                 enter = scaleIn(spring(0.55f, 600f)) + fadeIn(),
                 exit = scaleOut() + fadeOut(),
