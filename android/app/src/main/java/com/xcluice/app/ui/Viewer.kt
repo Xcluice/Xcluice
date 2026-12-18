@@ -8,8 +8,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +43,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -74,22 +76,28 @@ fun PostViewer() {
     BackHandler(p != null) { App.viewing = null }
     AnimatedVisibility(
         p != null,
-        enter = slideInVertically(tween(380, easing = OutExpo)) { it / 3 } + fadeIn(tween(240)),
-        exit = slideOutVertically(tween(240)) { it / 3 } + fadeOut(tween(200))
+        enter = slideInHorizontally(tween(280, easing = OutExpo)) { it } + fadeIn(tween(180)),
+        exit = slideOutHorizontally(tween(220)) { it } + fadeOut(tween(160))
     ) {
         val v = last ?: return@AnimatedVisibility
         val ctx = LocalContext.current
-        Column(Modifier.fillMaxSize().background(Color.Black).blockTouches().statusBarsPadding().navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.size(36.dp).pressable(true, 0.86f) { App.viewing = null }.clip(CircleShape).background(Glass), contentAlignment = Alignment.Center) { Glyph(G.CLOSE, 18.dp, Color.White) }
-                Avatar(v.authorPhoto, v.authorEmail.ifBlank { v.authorName }, 34.dp, Modifier.pressable(true, 0.88f) { App.viewing = null; App.openProfile(Who(v.authorName, v.authorEmail, v.authorPhoto, null)) })
+        Column(Modifier.fillMaxSize().background(TgBg).blockTouches().navigationBarsPadding()) {
+            Row(
+                Modifier.fillMaxWidth().background(TgBar).statusBarsPadding().height(54.dp)
+                    .drawBehind { drawLine(TgDivider, Offset(0f, size.height), Offset(size.width, size.height), 0.75.dp.toPx()) }
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(Modifier.size(40.dp).pressable(true, 0.86f) { App.viewing = null }.clip(CircleShape), contentAlignment = Alignment.Center) { Glyph(G.BACK, 22.dp, TgText, sw = 2.2f) }
+                Avatar(v.authorPhoto, v.authorEmail.ifBlank { v.authorName }, 36.dp, Modifier.pressable(true, 0.9f) { App.viewing = null; App.openProfile(Who(v.authorName, v.authorEmail, v.authorPhoto, null)) })
                 Column(Modifier.weight(1f)) {
-                    T(v.authorName, 15.sp, FontWeight.SemiBold, maxLines = 1)
-                    T(agoShort(v.createdMs) + " ago", 12.sp, color = Muted)
+                    T(v.authorName, 16.sp, FontWeight.SemiBold, TgText, maxLines = 1)
+                    T(agoShort(v.createdMs) + " ago", 12.5f.sp, color = TgBarSubtitle)
                 }
                 if (App.canEdit(v)) {
-                    Box(Modifier.size(36.dp).pressable(true, 0.86f) { App.editing = v }.clip(CircleShape).background(Glass), contentAlignment = Alignment.Center) { Glyph(G.EDIT, 18.dp, Color.White) }
-                    Box(Modifier.size(36.dp).pressable(true, 0.86f) { App.ask("Delete this post?", "Delete", true) { App.deletePost(v) } }.clip(CircleShape).background(Glass), contentAlignment = Alignment.Center) { Glyph(G.TRASH, 18.dp, Color.White) }
+                    Box(Modifier.size(40.dp).pressable(true, 0.86f) { App.editing = v }.clip(CircleShape), contentAlignment = Alignment.Center) { Glyph(G.EDIT, 20.dp, TgText) }
+                    Box(Modifier.size(40.dp).pressable(true, 0.86f) { App.ask("Delete this post?", "Delete", true) { App.deletePost(v) } }.clip(CircleShape), contentAlignment = Alignment.Center) { Glyph(G.TRASH, 20.dp, TgRed) }
                 }
             }
             val isImg = isImageUrl(v.fileUrl)
@@ -97,33 +105,33 @@ fun PostViewer() {
             when {
                 v.hasRealFile && isVideoUrl(v.fileUrl) -> {
                     Header(v, ctx)
-                    VideoPlayer(v.fileUrl, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(16.dp)))
+                    VideoPlayer(v.fileUrl, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(12.dp)))
                 }
                 v.hasRealFile && isPdf -> {
                     Header(v, ctx)
                     PdfView(v.fileUrl, Modifier.weight(1f).fillMaxWidth())
                 }
-                else -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                else -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
                     if (isImg) {
-                        AsyncImage(v.fileUrl, null, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)))
-                        Spacer(Modifier.height(16.dp))
+                        AsyncImage(v.fileUrl, null, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)))
+                        Spacer(Modifier.height(14.dp))
                     } else if (v.fileUrl.isNotBlank() && !v.thumbUrl.isNullOrBlank()) {
-                        AsyncImage(v.thumbUrl, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(18.dp)))
-                        Spacer(Modifier.height(16.dp))
+                        AsyncImage(v.thumbUrl, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(14.dp)))
+                        Spacer(Modifier.height(14.dp))
                     }
-                    if (v.title.isNotBlank() && v.title != v.subject) { T(v.title, 20.sp, FontWeight.Bold, lineHeight = 27.sp); Spacer(Modifier.height(8.dp)) }
-                    if (v.subject.isNotBlank()) LinkText(v.subject, 16.sp, if (v.title.isNotBlank() && v.title != v.subject) Soft else Color.White, lineHeight = 24.sp)
+                    if (v.title.isNotBlank() && v.title != v.subject) { T(v.title, 20.sp, FontWeight.SemiBold, TgText, lineHeight = 27.sp); Spacer(Modifier.height(8.dp)) }
+                    if (v.subject.isNotBlank()) LinkText(v.subject, 16.sp, if (v.title.isNotBlank() && v.title != v.subject) Soft else TgText, lineHeight = 23.sp, linkColor = TgLinkIn)
                     v.linkUrl?.takeIf { it.isNotBlank() }?.let { l ->
                         Spacer(Modifier.height(14.dp))
-                        Row(Modifier.pressable(true, 0.94f) { openUrl(ctx, l) }.clip(CircleShape).background(Glass).padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Glyph(G.LINK, 16.dp, Color.White); T("Open link · " + hostOf(l), 13.sp, FontWeight.SemiBold)
+                        Row(Modifier.pressable(true, 0.95f) { openUrl(ctx, l) }.clip(RoundedCornerShape(10.dp)).background(TgIn).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Glyph(G.LINK, 16.dp, TgLinkIn); T("Open link · " + hostOf(l), 13.5f.sp, FontWeight.Medium, TgLinkIn)
                         }
                     }
                     if (v.hasRealFile && !isImg) {
-                        Spacer(Modifier.height(22.dp))
+                        Spacer(Modifier.height(20.dp))
                         BtnWhite("Download", Modifier.fillMaxWidth(), g = G.DOWNLOAD) { openUrl(ctx, v.downloadLink ?: v.fileDownloadUrl) }
                     }
-                    Spacer(Modifier.height(30.dp))
+                    Spacer(Modifier.height(24.dp))
                 }
             }
         }
@@ -132,12 +140,12 @@ fun PostViewer() {
 
 @Composable
 private fun Header(v: Post, ctx: android.content.Context) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        T(v.headline, 17.sp, FontWeight.Bold, maxLines = 2)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        T(v.headline, 17.sp, FontWeight.SemiBold, TgText, maxLines = 2)
         v.linkUrl?.takeIf { it.isNotBlank() }?.let { l ->
             Spacer(Modifier.height(6.dp))
-            Row(Modifier.pressable(true, 0.94f) { openUrl(ctx, l) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Glyph(G.LINK, 14.dp, Soft); T("Open link · " + hostOf(l), 12.sp, FontWeight.SemiBold, Soft)
+            Row(Modifier.pressable(true, 0.95f) { openUrl(ctx, l) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Glyph(G.LINK, 14.dp, TgLinkIn); T("Open link · " + hostOf(l), 13.sp, FontWeight.Medium, TgLinkIn)
             }
         }
     }
@@ -171,11 +179,11 @@ private fun PdfView(url: String, modifier: Modifier) {
     Box(modifier) {
         when {
             failed -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                T("Couldn't show this PDF here.", 14.sp, color = Muted)
+                T("Couldn't show this PDF here.", 14.sp, color = TgSub)
                 Spacer(Modifier.height(14.dp))
                 BtnWhite("Open", Modifier.padding(horizontal = 40.dp).fillMaxWidth(), g = G.OPEN) { openUrl(ctx, url) }
             }
-            r == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Spinner(30.dp) }
+            r == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Spinner(30.dp, TgBlue) }
             else -> {
                 val wPx = with(LocalDensity.current) { (LocalConfiguration.current.screenWidthDp.dp - 20.dp).roundToPx() }.coerceAtMost(1400)
                 val count = remember(r) { synchronized(r) { if (closed.get()) 0 else runCatching { r.pageCount }.getOrDefault(0) } }
@@ -210,15 +218,14 @@ private fun PdfPage(r: PdfRenderer, closed: AtomicBoolean, i: Int, wPx: Int) {
     }
     val b = bmp
     if (b != null) Image(b.asImageBitmap(), null, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)))
-    else Box(Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(6.dp)).background(Panel), contentAlignment = Alignment.Center) { Spinner(24.dp) }
+    else Box(Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(6.dp)).background(TgIn), contentAlignment = Alignment.Center) { Spinner(24.dp, TgBlue) }
 }
-
 
 private fun isVideoUrl(u: String) = u.substringBefore('?').substringAfterLast('.', "").lowercase() in listOf("mp4", "webm", "mov", "mkv", "3gp", "m4v")
 
 @Composable
 private fun VideoPlayer(url: String, modifier: Modifier) {
-    androidx.compose.foundation.layout.Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
+    Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
         AndroidView(
             factory = { c ->
                 val vv = android.widget.VideoView(c)

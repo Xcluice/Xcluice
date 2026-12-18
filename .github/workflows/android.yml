@@ -38,7 +38,10 @@ jobs:
           tag_name: android-build-${{ github.run_number }}
           name: Xcluice app build ${{ github.run_number }}
           body: |
-            - Telegram port: real Night theme colours, bubble tail shape, floating glass tab bar with Lottie icons and spring selector
+            - Full 1:1 Telegram Night theme port across every screen (from DrKLO/Telegram night.attheme)
+            - Telegram DialogsActivity & DialogCell: inline ActionBar search, unread counters, vector sent checkmarks, green-blue story rings, compose FAB
+            - Telegram ChatActivity & ChatMessageCell: procedural monochrome wallpaper, smart grouped bubble tails, vector checkmarks, floating reaction pill, flat panel composer with paperclip/camera/mic-to-send morph
+            - Telegram Channel Feed, Profile/Settings with 4-tile actions & Info sections, Login, Media Viewer, Bottom Sheet, and AlertDialog
           files: |
             Xcluice.apk
       - name: Collect errors

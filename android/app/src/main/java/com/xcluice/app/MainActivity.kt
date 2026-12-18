@@ -20,18 +20,22 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +48,7 @@ import com.xcluice.app.ui.ChatTab
 import com.xcluice.app.ui.ConfirmHost
 import com.xcluice.app.ui.EditProfileSheet
 import com.xcluice.app.ui.FeedTab
+import com.xcluice.app.ui.Hair
 import com.xcluice.app.ui.Intro
 import com.xcluice.app.ui.OutExpo
 import com.xcluice.app.ui.PostSheet
@@ -52,6 +57,9 @@ import com.xcluice.app.ui.ProfileTab
 import com.xcluice.app.ui.StoryComposer
 import com.xcluice.app.ui.StoryViewer
 import com.xcluice.app.ui.T
+import com.xcluice.app.ui.TgBg
+import com.xcluice.app.ui.TgDialog
+import com.xcluice.app.ui.TgText
 
 class MainActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); App.foreground = true; App.onOpen() }
@@ -90,7 +98,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun Root() {
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(TgBg)) {
         val stage = when {
             !App.introDone -> 0
             App.user == null && !App.guest -> 1
@@ -98,7 +106,7 @@ private fun Root() {
         }
         AnimatedContent(
             targetState = stage,
-            transitionSpec = { (fadeIn(tween(420)) + scaleIn(tween(420, easing = OutExpo), 0.97f)) togetherWith fadeOut(tween(260)) },
+            transitionSpec = { (fadeIn(tween(360)) + scaleIn(tween(360, easing = OutExpo), 0.97f)) togetherWith fadeOut(tween(220)) },
             label = "stage"
         ) { s ->
             when (s) {
@@ -122,22 +130,22 @@ private fun Root() {
 
 @Composable
 private fun MainShell() {
-    Box(Modifier.fillMaxSize()) {
-        val visited = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateListOf(App.tab) }
+    Box(Modifier.fillMaxSize().background(TgBg)) {
+        val visited = remember { androidx.compose.runtime.mutableStateListOf(App.tab) }
         if (App.tab !in visited) visited.add(App.tab)
         for (i in 0..2) {
             if (i !in visited) continue
             val active = App.tab == i
-            val p by animateFloatAsState(if (active) 1f else 0f, tween(260, easing = OutExpo), label = "tab$i")
+            val p by animateFloatAsState(if (active) 1f else 0f, tween(240, easing = OutExpo), label = "tab$i")
             val shiftDir = if (i < App.tab) -1f else if (i > App.tab) 1f else 0f
             Box(
                 Modifier.fillMaxSize()
                     .zIndex(if (active) 0f else -1f)
                     .graphicsLayer {
                         alpha = p
-                        val sc = 0.97f + 0.03f * p
+                        val sc = 0.98f + 0.02f * p
                         scaleX = sc; scaleY = sc
-                        translationX = shiftDir * (1f - p) * 24.dp.toPx()
+                        translationX = shiftDir * (1f - p) * 20.dp.toPx()
                     }
             ) {
                 when (i) { 0 -> FeedTab(); 1 -> ChatTab(); else -> ProfileTab() }
@@ -162,19 +170,27 @@ private fun ShellBar(modifier: Modifier) {
     com.xcluice.app.ui.BottomBar(modifier.offset(y = off))
 }
 
+/** Telegram Bulletin-style dark floating toast. */
 @Composable
 private fun Toast() {
     val m = App.toastMsg
-    Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 14.dp), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 12.dp, start = 16.dp, end = 16.dp), contentAlignment = Alignment.TopCenter) {
         AnimatedVisibility(
             m != null,
-            enter = slideInVertically(tween(320, easing = OutExpo)) { -it * 2 } + fadeIn(tween(200)) + scaleIn(tween(260, easing = OutExpo), 0.92f),
-            exit = slideOutVertically(tween(220)) { -it * 2 } + fadeOut(tween(160))
+            enter = slideInVertically(tween(280, easing = OutExpo)) { -it * 2 } + fadeIn(tween(180)),
+            exit = slideOutVertically(tween(200)) { -it * 2 } + fadeOut(tween(140))
         ) {
-            var last by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+            var last by remember { mutableStateOf("") }
             if (m != null) last = m
-            Box(Modifier.clip(CircleShape).background(Color.White).padding(horizontal = 20.dp, vertical = 11.dp)) {
-                T(last, 14.sp, FontWeight.SemiBold, Color.Black)
+            Box(
+                Modifier
+                    .shadow(8.dp, RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(TgDialog)
+                    .border(0.5.dp, Hair, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 18.dp, vertical = 11.dp)
+            ) {
+                T(last, 14.sp, FontWeight.Medium, TgText)
             }
         }
     }

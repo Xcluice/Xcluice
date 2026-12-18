@@ -71,8 +71,8 @@ fun PostSheet() {
     BackHandler(open) { close() }
     AnimatedVisibility(
         open,
-        enter = slideInVertically(tween(360, easing = OutExpo)) { it } + fadeIn(),
-        exit = slideOutVertically(tween(220)) { it } + fadeOut()
+        enter = slideInVertically(tween(320, easing = OutExpo)) { it } + fadeIn(),
+        exit = slideOutVertically(tween(200)) { it } + fadeOut()
     ) { SheetBody() }
 }
 
@@ -99,40 +99,42 @@ private fun SheetBody() {
     }
     val pickThumb = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u -> if (u != null) { thumbUri = u; keepThumb = false } }
 
-    // Thumbnail row rules, same as the website
     val canThumb = if (ed != null) ((ed.hasRealFile && !isImageUrl(ed.fileUrl)) || (!ed.hasRealFile && isLinkUrl(ed.fileUrl)))
     else (if (file != null) !fileIsImage else linkOpen)
 
     Box(Modifier.fillMaxSize().background(Color(0x99000000)).pointerInput(Unit) { detectTapGestures { close() } }, contentAlignment = Alignment.BottomCenter) {
         Column(
             Modifier.fillMaxWidth().statusBarsPadding().padding(top = 40.dp).navigationBarsPadding().imePadding()
-                .clip(RoundedCornerShape(28.dp, 28.dp, 0.dp, 0.dp)).background(Panel2)
+                .clip(RoundedCornerShape(18.dp, 18.dp, 0.dp, 0.dp)).background(TgDialog)
                 .pointerInput(Unit) { detectTapGestures { } }
         ) {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                T(if (ed != null) "Edit post" else "New post", 19.sp, FontWeight.Bold, modifier = Modifier.weight(1f))
-                Box(Modifier.size(34.dp).pressable(true, 0.86f) { close() }.clip(CircleShape).background(Glass), contentAlignment = Alignment.Center) { Glyph(G.CLOSE, 16.dp, Color.White) }
+            Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(36.dp).height(4.dp).clip(CircleShape).background(Color(0x38FFFFFF)))
             }
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                InputBox(title, { title = it }, "Give your post a title…", maxLen = 80)
-                InputBox(desc, { desc = it }, "What's this about?", singleLine = false, minHeight = 110.dp, maxLen = 1000)
+            Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                T(if (ed != null) "Edit Post" else "New Post", 19.sp, FontWeight.SemiBold, TgText, modifier = Modifier.weight(1f))
+                Box(Modifier.size(36.dp).pressable(true, 0.86f) { close() }.clip(CircleShape), contentAlignment = Alignment.Center) { Glyph(G.CLOSE, 18.dp, TgHint) }
+            }
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                InputBox(title, { title = it }, "Title…", maxLen = 80)
+                InputBox(desc, { desc = it }, "Write a message…", singleLine = false, minHeight = 106.dp, maxLen = 1000)
 
                 if (ed == null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Pill(if (file == null) "Attach file" else fileName.take(22), G.IMAGE, { pickFile.launch("*/*") }, on = file != null)
-                        Pill(if (linkOpen) "Remove link" else "Add link", G.LINK, { linkOpen = !linkOpen; if (!linkOpen) link = "" }, on = linkOpen)
-                        AnimatedVisibility(file != null, enter = scaleIn(tween(180), 0.7f) + fadeIn(), exit = scaleOut(tween(130), 0.7f) + fadeOut()) {
-                            Pill("Clear", G.CLOSE, { file = null; fileName = ""; fileIsImage = false })
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Pill(if (file == null) "Attach file" else fileName.take(22), G.PAPERCLIP, { pickFile.launch("*/*") }, on = file != null, tint = TgBlueText)
+                        Pill(if (linkOpen) "Remove link" else "Add link", G.LINK, { linkOpen = !linkOpen; if (!linkOpen) link = "" }, on = linkOpen, tint = TgBlueText)
+                        AnimatedVisibility(file != null, enter = scaleIn(tween(160), 0.7f) + fadeIn(), exit = scaleOut(tween(120), 0.7f) + fadeOut()) {
+                            Pill("Clear", G.CLOSE, { file = null; fileName = ""; fileIsImage = false }, tint = TgRed)
                         }
                     }
                 }
-                AnimatedVisibility(linkOpen, enter = expandVertically(tween(240, easing = OutExpo)) + fadeIn(), exit = shrinkVertically(tween(180)) + fadeOut()) {
-                    InputBox(link, { link = it }, "Paste a link  (example.com)", keyboard = KeyboardType.Uri)
+                AnimatedVisibility(linkOpen, enter = expandVertically(tween(220, easing = OutExpo)) + fadeIn(), exit = shrinkVertically(tween(170)) + fadeOut()) {
+                    InputBox(link, { link = it }, "Paste a link (example.com)", keyboard = KeyboardType.Uri)
                 }
 
-                AnimatedVisibility(canThumb, enter = expandVertically(tween(240, easing = OutExpo)) + fadeIn(), exit = shrinkVertically(tween(180)) + fadeOut()) {
+                AnimatedVisibility(canThumb, enter = expandVertically(tween(220, easing = OutExpo)) + fadeIn(), exit = shrinkVertically(tween(170)) + fadeOut()) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        T("THUMBNAIL", 11.sp, FontWeight.Bold, Muted, spacing = 1.sp)
+                        T("Thumbnail", 13.sp, FontWeight.SemiBold, TgBlueHeader)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Pill("Image", G.IMAGE, { thumbMode = "image" }, on = thumbMode == "image")
                             Pill("Text", G.EDIT, { thumbMode = "text" }, on = thumbMode == "text")
@@ -140,35 +142,35 @@ private fun SheetBody() {
                         }
                         AnimatedContent(
                             targetState = thumbMode,
-                            transitionSpec = { (fadeIn(tween(200)) + slideInVertically(tween(220, easing = OutExpo)) { it / 6 }) togetherWith fadeOut(tween(130)) },
+                            transitionSpec = { (fadeIn(tween(180)) + slideInVertically(tween(200, easing = OutExpo)) { it / 6 }) togetherWith fadeOut(tween(120)) },
                             label = "thumbMode"
                         ) { mode ->
                             when (mode) {
                                 "image" -> {
                                     val shown: Any? = thumbUri ?: (if (keepThumb) ed?.thumbUrl else null)
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        Box(Modifier.width(120.dp).height(68.dp).clip(RoundedCornerShape(12.dp)).background(Panel), contentAlignment = Alignment.Center) {
+                                        Box(Modifier.width(120.dp).height(68.dp).clip(RoundedCornerShape(10.dp)).background(TgBg), contentAlignment = Alignment.Center) {
                                             if (shown != null) AsyncImage(shown, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                            else Glyph(G.IMAGE, 22.dp, Muted)
+                                            else Glyph(G.IMAGE, 22.dp, TgSub)
                                         }
                                         if (shown != null) {
-                                            Pill("Change", null, { pickThumb.launch("image/*") })
-                                            Pill("Remove", G.CLOSE, { thumbUri = null; keepThumb = false })
-                                        } else Pill("Choose cover image", G.IMAGE, { pickThumb.launch("image/*") })
+                                            Pill("Change", null, { pickThumb.launch("image/*") }, tint = TgBlueText)
+                                            Pill("Remove", G.CLOSE, { thumbUri = null; keepThumb = false }, tint = TgRed)
+                                        } else Pill("Choose cover", G.IMAGE, { pickThumb.launch("image/*") }, tint = TgBlueText)
                                     }
                                 }
                                 "url" -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    InputBox(thumbLinkIn, { thumbLinkIn = it }, "Image URL  (https://…/cover.jpg)", keyboard = KeyboardType.Uri)
+                                    InputBox(thumbLinkIn, { thumbLinkIn = it }, "Image URL (https://…/cover.jpg)", keyboard = KeyboardType.Uri)
                                     val pv = normalizeLink(thumbLinkIn.trim())
-                                    Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(12.dp)).background(Panel), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(10.dp)).background(TgBg), contentAlignment = Alignment.Center) {
                                         if (pv != null) AsyncImage(pv, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                        else Glyph(G.IMAGE, 24.dp, Muted)
+                                        else Glyph(G.IMAGE, 24.dp, TgSub)
                                     }
                                 }
                                 else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     InputBox(thumbText, { thumbText = it }, "Text for the thumbnail card", maxLen = 90, minHeight = 48.dp)
-                                    Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF171717)).padding(14.dp), contentAlignment = Alignment.Center) {
-                                        T(thumbText.uppercase().ifBlank { "PREVIEW" }, 28.sp, FontWeight.Black, Color(0xFFF5F5F5), align = TextAlign.Center, maxLines = 3, spacing = 1.sp)
+                                    Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(10.dp)).background(TgIn).padding(14.dp), contentAlignment = Alignment.Center) {
+                                        T(thumbText.uppercase().ifBlank { "PREVIEW" }, 26.sp, FontWeight.Bold, TgText, align = TextAlign.Center, maxLines = 3, spacing = 1.sp)
                                     }
                                 }
                             }
@@ -177,9 +179,8 @@ private fun SheetBody() {
                 }
                 Spacer(Modifier.height(4.dp))
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.weight(1f))
-                BtnWhite(if (busy) "Please wait…" else if (ed != null) "Save changes" else "Publish", Modifier.width(170.dp), enabled = !busy) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                BtnWhite(if (busy) "Please wait…" else if (ed != null) "Save Changes" else "Publish", Modifier.fillMaxWidth(), enabled = !busy) {
                     val raw = link.trim()
                     val norm = if (raw.isNotEmpty()) normalizeLink(raw) else null
                     if (raw.isNotEmpty() && norm == null) { App.toast("That link doesn't look right"); return@BtnWhite }

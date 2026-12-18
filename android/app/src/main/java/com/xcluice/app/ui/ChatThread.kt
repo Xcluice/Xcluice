@@ -79,11 +79,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,12 +93,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -146,11 +147,12 @@ import java.time.format.TextStyle as JTextStyle
 private sealed class TItem {
     abstract val key: String
     class Day(val label: String, override val key: String) : TItem()
-    class Head(val m: Msg, val isMe: Boolean, val first: Boolean) : TItem() { override val key = "h${m.id}" }
-    class Bubble(val m: Msg, val isMe: Boolean) : TItem() { override val key = "m${m.id}" }
+    class Bubble(val m: Msg, val isMe: Boolean, val hasTail: Boolean, val gapTop: Boolean) : TItem() {
+        override val key = "m${m.id}"
+    }
 }
 
-private val QUICK = listOf("❤️", "😂", "😮", "😢", "👍", "🔥")
+private val QUICK = listOf("👍", "❤️", "🔥", "😂", "😮", "😢")
 private val ZONE: ZoneId get() = ZoneId.systemDefault()
 private val CLOCK = DateTimeFormatter.ofPattern("h:mm a")
 
@@ -164,7 +166,7 @@ private fun dayLabel(ms: Long): String {
         diff <= 0 -> "Today"
         diff == 1L -> "Yesterday"
         diff < 7 -> d.dayOfWeek.getDisplayName(JTextStyle.FULL, Locale.getDefault())
-        else -> d.format(DateTimeFormatter.ofPattern(if (d.year != today.year) "d MMM yyyy" else "d MMM"))
+        else -> d.format(DateTimeFormatter.ofPattern(if (d.year != today.year) "MMMM d, yyyy" else "MMMM d"))
     }
 }
 
@@ -181,6 +183,7 @@ private fun barHeights(id: Long, n: Int = 30): List<Float> {
     }
 }
 
+/** 1:1 port of Telegram ChatActivity + ChatMessageCell + ChatActivityEnterView (night.attheme). */
 @Composable
 fun ChatThread(person: ChatUser) {
     val me = App.user ?: return
@@ -207,16 +210,19 @@ fun ChatThread(person: ChatUser) {
     val items = remember(msgs) {
         val unique = msgs.distinctBy { it.id }
         val out = ArrayList<TItem>()
-        var prev: Msg? = null
         var prevDay = ""
-        for (m in unique) {
+        for (i in unique.indices) {
+            val m = unique[i]
+            val prev = unique.getOrNull(i - 1)
+            val next = unique.getOrNull(i + 1)
             val day = Instant.ofEpochMilli(m.createdMs).atZone(ZONE).toLocalDate().toString()
             val newDay = day != prevDay
-            val newGroup = prev == null || newDay || prev.uid != m.uid || (m.createdMs - prev.createdMs) > 5 * 60_000
             if (newDay) out.add(TItem.Day(dayLabel(m.createdMs), "d_${day}_${m.id}"))
-            val isMe = m.uid == me.id
-            out.add(TItem.Bubble(m, isMe))
-            prev = m; prevDay = day
+            val nextDay = next?.let { Instant.ofEpochMilli(it.createdMs).atZone(ZONE).toLocalDate().toString() }
+            val sameAsPrev = prev != null && !newDay && prev.uid == m.uid && (m.createdMs - prev.createdMs) <= 5 * 60_000
+            val sameAsNext = next != null && nextDay == day && next.uid == m.uid && (next.createdMs - m.createdMs) <= 5 * 60_000
+            out.add(TItem.Bubble(m, isMe = m.uid == me.id, hasTail = !sameAsNext, gapTop = !sameAsPrev && !newDay))
+            prevDay = day
         }
         out
     }
@@ -224,11 +230,12 @@ fun ChatThread(person: ChatUser) {
     val isBlockedByMe = person.uid in App.blocked
     val isBlockedByThem = person.uid in App.blockedBy
 
-    Box(Modifier.fillMaxSize().background(Color.Black).blockTouches()) {
+    Box(Modifier.fillMaxSize().background(TgWallpaper).blockTouches()) {
+        TgChatWallpaper(Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize()) {
             AnimatedContent(
                 targetState = selectedMsgs.isNotEmpty(),
-                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
                 label = "hdr"
             ) { selecting ->
                 if (selecting) {
@@ -243,27 +250,29 @@ fun ChatThread(person: ChatUser) {
             }
             AnimatedVisibility(
                 visible = selectedMsgs.size == 1 && selectedMsgs.first().id > 0 && !isBlockedByMe && !isBlockedByThem,
-                enter = expandVertically(tween(200)) + fadeIn(tween(180)),
-                exit = shrinkVertically(tween(160)) + fadeOut(tween(140))
+                enter = expandVertically(tween(190, easing = OutExpo)) + fadeIn(tween(160)),
+                exit = shrinkVertically(tween(150)) + fadeOut(tween(120))
             ) {
                 val target = selectedMsgs.firstOrNull()
                 if (target != null) {
                     val myEmoji = rx.firstOrNull { it.messageId == target.id && it.uid == me.id }?.emoji
-                    Row(
-                        Modifier.fillMaxWidth().background(Ink.copy(alpha = 0.96f))
-                            .drawBehind { drawLine(Hair, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        QUICK.forEachIndexed { idx, e ->
-                            Box(
-                                Modifier.size(44.dp).popInDelay(idx * 28L).pressable(true, 0.82f) {
-                                    App.react(target.id, e)
-                                    selectedIds = emptySet()
-                                }.clip(CircleShape).background(if (e == myEmoji) Color(0x383390EC) else Glass),
-                                contentAlignment = Alignment.Center
-                            ) { T(e, 24.sp) }
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        Row(
+                            Modifier.shadow(8.dp, CircleShape).clip(CircleShape).background(TgDialog)
+                                .border(0.5.dp, Hair, CircleShape)
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            QUICK.forEachIndexed { idx, e ->
+                                Box(
+                                    Modifier.size(42.dp).popInDelay(idx * 24L).pressable(true, 0.8f) {
+                                        App.react(target.id, e)
+                                        selectedIds = emptySet()
+                                    }.clip(CircleShape).background(if (e == myEmoji) TgBlue.copy(alpha = 0.25f) else Color.Transparent),
+                                    contentAlignment = Alignment.Center
+                                ) { T(e, 24.sp) }
+                            }
                         }
                     }
                 }
@@ -283,31 +292,37 @@ fun ChatThread(person: ChatUser) {
             }
             AnimatedContent(
                 targetState = footerState,
-                transitionSpec = { (fadeIn(tween(200)) + slideInVertically(tween(240, easing = OutExpo)) { it / 3 }) togetherWith fadeOut(tween(140)) },
+                transitionSpec = { (fadeIn(tween(180)) + slideInVertically(tween(220, easing = OutExpo)) { it / 3 }) togetherWith fadeOut(tween(130)) },
                 label = "footer"
             ) { st ->
                 when (st) {
                     1 -> Row(
-                        Modifier.fillMaxWidth().background(Ink).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth().background(TgPanel)
+                            .drawBehind { drawLine(TgPanelShadow, Offset.Zero, Offset(size.width, 0f), 0.75.dp.toPx()) }
+                            .navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        T("You blocked ${person.name}", 14.sp, color = Muted, modifier = Modifier.weight(1f))
-                        Box(Modifier.pressable(true, 0.92f) { App.unblockContact(person.uid, person.name) }.clip(CircleShape).background(Color.White).padding(horizontal = 16.dp, vertical = 9.dp)) {
-                            T("Unblock", 13.sp, FontWeight.Bold, Color.Black)
+                        T("You blocked ${person.name}", 14.5f.sp, color = TgSub, modifier = Modifier.weight(1f))
+                        Box(
+                            Modifier.pressable(true, 0.92f) { App.unblockContact(person.uid, person.name) }
+                                .clip(RoundedCornerShape(8.dp)).background(TgBlue).padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            T("UNBLOCK", 13.sp, FontWeight.Bold, Color.White)
                         }
                     }
                     2 -> Row(
-                        Modifier.fillMaxWidth().background(Ink).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp),
+                        Modifier.fillMaxWidth().background(TgPanel)
+                            .drawBehind { drawLine(TgPanelShadow, Offset.Zero, Offset(size.width, 0f), 0.75.dp.toPx()) }
+                            .navigationBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
                     ) {
-                        T("You can't message ${person.name}", 14.sp, color = Muted, align = TextAlign.Center)
+                        T("You can't message ${person.name}", 14.sp, color = TgSub, align = TextAlign.Center)
                     }
                     else -> Composer(onPickImages = { uris -> if (uris.isNotEmpty()) draftImages = uris })
                 }
             }
         }
 
-        // WhatsApp-style image preview & caption composer overlay
         AnimatedVisibility(
             visible = draftImages.isNotEmpty(),
             enter = fadeIn(tween(180)) + scaleIn(tween(240, easing = OutExpo), 0.96f),
@@ -325,7 +340,6 @@ fun ChatThread(person: ChatUser) {
             )
         }
 
-        // WhatsApp-style full-screen pinch-to-zoom image viewer
         AnimatedVisibility(
             visible = viewingImage != null,
             enter = fadeIn(tween(180)) + scaleIn(tween(240, easing = OutExpo), 0.94f),
@@ -352,67 +366,67 @@ private fun SelectionHeader(selected: List<Msg>, meId: String, onClear: () -> Un
     val allMine = selected.isNotEmpty() && selected.all { it.uid == meId && it.id > 0 }
 
     Row(
-        Modifier.fillMaxWidth().background(Panel2).statusBarsPadding()
-            .drawBehind { drawLine(Hair, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().background(TgBarAction).statusBarsPadding().height(54.dp)
+            .drawBehind { drawLine(TgDivider, Offset(0f, size.height), Offset(size.width, size.height), 0.75.dp.toPx()) }
+            .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Box(
-            Modifier.size(36.dp).pressable(true, 0.86f) { onClear() }.clip(CircleShape).background(Glass),
+            Modifier.size(42.dp).pressable(true, 0.86f) { onClear() }.clip(CircleShape),
             contentAlignment = Alignment.Center
-        ) { Glyph(G.CLOSE, 18.dp, Color.White, sw = 2.4f) }
-        Spacer(Modifier.width(4.dp))
+        ) { Glyph(G.CLOSE, 20.dp, TgText, sw = 2.2f) }
+        Spacer(Modifier.width(6.dp))
         AnimatedContent(
             targetState = selected.size,
             transitionSpec = {
                 val up = targetState > initialState
-                (slideInVertically(tween(180)) { if (up) it else -it } + fadeIn(tween(150))) togetherWith
-                    (slideOutVertically(tween(150)) { if (up) -it else it } + fadeOut(tween(120)))
+                (slideInVertically(tween(160)) { if (up) it else -it } + fadeIn(tween(140))) togetherWith
+                    (slideOutVertically(tween(140)) { if (up) -it else it } + fadeOut(tween(110)))
             },
             modifier = Modifier.weight(1f),
             label = "selCnt"
         ) { cnt ->
-            T("$cnt", 18.sp, FontWeight.Bold, Color.White)
+            T("$cnt", 19.sp, FontWeight.SemiBold, TgText)
         }
-        AnimatedVisibility(single != null, enter = scaleIn(tween(180), 0.7f) + fadeIn(), exit = scaleOut(tween(120), 0.7f) + fadeOut()) {
+        AnimatedVisibility(single != null, enter = scaleIn(tween(160), 0.7f) + fadeIn(), exit = scaleOut(tween(120), 0.7f) + fadeOut()) {
             val s = single ?: return@AnimatedVisibility
             Box(
-                Modifier.size(38.dp).pressable(true, 0.86f) { App.reply = s; onClear() }.clip(CircleShape).background(Glass),
+                Modifier.size(42.dp).pressable(true, 0.86f) { App.reply = s; onClear() }.clip(CircleShape),
                 contentAlignment = Alignment.Center
-            ) { Glyph(G.REPLY, 19.dp, Color.White) }
+            ) { Glyph(G.REPLY, 21.dp, TgText) }
         }
-        AnimatedVisibility(copyable.isNotEmpty(), enter = scaleIn(tween(180), 0.7f) + fadeIn(), exit = scaleOut(tween(120), 0.7f) + fadeOut()) {
+        AnimatedVisibility(copyable.isNotEmpty(), enter = scaleIn(tween(160), 0.7f) + fadeIn(), exit = scaleOut(tween(120), 0.7f) + fadeOut()) {
             Box(
-                Modifier.size(38.dp).pressable(true, 0.86f) {
+                Modifier.size(42.dp).pressable(true, 0.86f) {
                     val out = if (copyable.size == 1) copyable.first().second
                     else copyable.joinToString("\n") { "${it.first}: ${it.second}" }
                     clip.setText(AnnotatedString(out))
-                    App.toast(if (copyable.size == 1) "Copied" else "Copied ${copyable.size} messages")
+                    App.toast(if (copyable.size == 1) "Message copied" else "Copied ${copyable.size} messages")
                     onClear()
-                }.clip(CircleShape).background(Glass),
+                }.clip(CircleShape),
                 contentAlignment = Alignment.Center
-            ) { Glyph(G.COPY, 19.dp, Color.White) }
+            ) { Glyph(G.COPY, 20.dp, TgText) }
         }
-        AnimatedVisibility(allMine, enter = scaleIn(tween(180), 0.7f) + fadeIn(), exit = scaleOut(tween(120), 0.7f) + fadeOut()) {
+        AnimatedVisibility(allMine, enter = scaleIn(tween(160), 0.7f) + fadeIn(), exit = scaleOut(tween(120), 0.7f) + fadeOut()) {
             Box(
-                Modifier.size(38.dp).pressable(true, 0.86f) {
+                Modifier.size(42.dp).pressable(true, 0.86f) {
                     val count = selected.size
-                    val msg = if (count == 1) "Delete this message for everyone? It disappears from every chat and can't be undone."
-                    else "Delete $count messages for everyone? They disappear from every chat and can't be undone."
+                    val msg = if (count == 1) "Delete this message for everyone? It will be permanently removed."
+                    else "Delete $count messages for everyone? They will be permanently removed."
                     val toDelete = selected.toList()
                     onClear()
                     App.ask(msg, "Delete", true) { App.deleteMessages(toDelete) }
-                }.clip(CircleShape).background(Glass),
+                }.clip(CircleShape),
                 contentAlignment = Alignment.Center
-            ) { Glyph(G.TRASH, 19.dp, Color.White) }
+            ) { Glyph(G.TRASH, 20.dp, TgText) }
         }
     }
 }
 
 @Composable
 private fun ThreadHeader(person: ChatUser) {
-    App.tick // observe 1s tick for active/typing freshness
+    App.tick
     val isBlk = App.isBlockedEither(person.uid)
     val u = App.chatUsers.firstOrNull { it.uid == person.uid }
     val age = if (!isBlk && u?.lastActive != null) System.currentTimeMillis() - parseMs(u.lastActive) else Long.MAX_VALUE
@@ -420,49 +434,48 @@ private fun ThreadHeader(person: ChatUser) {
     val active = !isBlk && age < 60_000
 
     Row(
-        Modifier.fillMaxWidth().background(TgBar).statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().background(TgBar).statusBarsPadding().height(54.dp)
+            .drawBehind { drawLine(TgDivider, Offset(0f, size.height), Offset(size.width, size.height), 0.75.dp.toPx()) }
+            .padding(start = 4.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box(
-            Modifier.size(36.dp).pressable(true, 0.86f) { App.closeThread() }.clip(CircleShape),
+            Modifier.size(42.dp).pressable(true, 0.86f) { App.closeThread() }.clip(CircleShape),
             contentAlignment = Alignment.Center
-        ) { Glyph(G.BACK, 22.dp, Color.White, sw = 2.4f) }
-        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-            Avatar(person.photo, person.email.ifBlank { person.name }, 38.dp, Modifier.pressable(true, 0.88f) { App.openProfile(com.xcluice.app.data.Who(person.name, person.email, person.photo, person.uid)) })
-            if (active) {
-                val t = rememberInfiniteTransition(label = "hd")
-                val s by t.animateFloat(0.85f, 1.15f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "s")
-                Box(
-                    Modifier.align(Alignment.BottomEnd).size(13.dp).graphicsLayer { scaleX = s; scaleY = s }
-                        .border(2.dp, Color.Black, CircleShape).padding(2.dp).clip(CircleShape).background(Green)
-                )
+        ) { Glyph(G.BACK, 22.dp, TgText, sw = 2.2f) }
+        Avatar(
+            person.photo, person.email.ifBlank { person.name }, 40.dp,
+            Modifier.pressable(true, 0.9f) { App.openProfile(com.xcluice.app.data.Who(person.name, person.email, person.photo, person.uid)) }
+        )
+        Column(
+            Modifier.weight(1f).pressable(true, 0.98f) {
+                App.openProfile(com.xcluice.app.data.Who(person.name, person.email, person.photo, person.uid))
             }
-        }
-        Column(Modifier.weight(1f).pressable(true, 0.98f) { App.openProfile(com.xcluice.app.data.Who(person.name, person.email, person.photo, person.uid)) }) {
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                T(person.name, 17.sp, FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f, fill = false), spacing = (-0.1).sp)
-                if (App.isVerified(person.uid, person.email)) Tick(14.dp)
+                T(person.name, 17.sp, FontWeight.SemiBold, TgText, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                if (App.isVerified(person.uid, person.email)) Tick(15.dp)
             }
             val statusKey = when {
                 person.uid in App.blocked -> "blocked"
                 typing -> "typing"
                 active -> "active"
                 age < 86_400_000L -> "ago:${com.xcluice.app.data.agoShort(parseMs(u?.lastActive))}"
-                else -> ""
+                else -> "recently"
             }
-            Box(Modifier.height(16.dp)) {
+            Box(Modifier.height(17.dp), contentAlignment = Alignment.CenterStart) {
                 AnimatedContent(
                     targetState = statusKey,
-                    transitionSpec = { (slideInVertically(tween(200)) { it / 2 } + fadeIn(tween(180))) togetherWith (slideOutVertically(tween(150)) { -it / 2 } + fadeOut(tween(140))) },
+                    transitionSpec = { (slideInVertically(tween(180)) { it / 2 } + fadeIn(tween(160))) togetherWith (slideOutVertically(tween(140)) { -it / 2 } + fadeOut(tween(120))) },
                     label = "hdrSt"
                 ) { st ->
                     when {
-                        st == "blocked" -> T("Blocked", 12.sp, color = Muted)
+                        st == "blocked" -> T("blocked", 13.sp, color = TgRed)
                         st == "typing" -> TypingDots()
-                        st == "active" -> T("Active now", 12.sp, color = Green)
-                        st.startsWith("ago:") -> T("Active ${st.removePrefix("ago:")} ago", 12.sp, color = Muted)
+                        st == "active" -> T("online", 13.sp, color = TgOnline)
+                        st.startsWith("ago:") -> T("last seen ${st.removePrefix("ago:")} ago", 13.sp, color = TgBarSubtitle)
+                        else -> T("last seen recently", 13.sp, color = TgBarSubtitle)
                     }
                 }
             }
@@ -474,21 +487,21 @@ private fun ThreadHeader(person: ChatUser) {
 private fun TypingDots() {
     val t = rememberInfiniteTransition(label = "ty")
     Row(verticalAlignment = Alignment.CenterVertically) {
-        T("typing", 12.sp, FontWeight.SemiBold, TgBlue)
+        T("typing", 13.sp, FontWeight.Medium, TgOnline)
         Spacer(Modifier.width(3.dp))
         for (i in 0 until 3) {
             val y by t.animateFloat(
                 0f, 1f,
-                infiniteRepeatable(tween(1100, delayMillis = i * 150, easing = LinearEasing), RepeatMode.Restart), label = "d$i"
+                infiniteRepeatable(tween(1050, delayMillis = i * 150, easing = LinearEasing), RepeatMode.Restart), label = "d$i"
             )
             Box(
-                Modifier.padding(start = 2.dp).size(4.dp)
+                Modifier.padding(start = 2.dp).size(3.5.dp)
                     .graphicsLayer {
                         val k = if (y < 0.3f) sin(y / 0.3f * PI.toFloat()) else 0f
-                        translationY = -3.dp.toPx() * k
+                        translationY = -2.5.dp.toPx() * k
                         alpha = 0.4f + 0.6f * k
                     }
-                    .clip(CircleShape).background(TgBlue)
+                    .clip(CircleShape).background(TgOnline)
             )
         }
     }
@@ -544,33 +557,27 @@ private fun ThreadMessages(
 
     if (items.isEmpty()) {
         Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            T("No chats yet — say hi 👋", 14.sp, color = Muted, modifier = Modifier.enter(0))
+            Box(Modifier.clip(RoundedCornerShape(16.dp)).background(TgServiceBg).padding(horizontal = 18.dp, vertical = 12.dp)) {
+                T("No messages here yet…", 14.sp, FontWeight.Medium, TgText)
+            }
         }
         return
     }
 
     Box(modifier.fillMaxWidth()) {
-        LazyColumn(Modifier.fillMaxSize(), state = state) {
+        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(top = 6.dp, bottom = 8.dp)) {
             itemsIndexed(items, key = { _, it -> it.key }) { _, it ->
                 when (it) {
-                    is TItem.Day -> Box(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {
-                        Box(Modifier.clip(CircleShape).background(Glass).padding(horizontal = 12.dp, vertical = 4.dp)) {
-                            T(it.label, 12.sp, FontWeight.SemiBold, Muted)
+                    is TItem.Day -> Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.clip(CircleShape).background(TgServiceBg).padding(horizontal = 12.dp, vertical = 4.dp)) {
+                            T(it.label, 12.5f.sp, FontWeight.SemiBold, Color.White)
                         }
-                    }
-                    is TItem.Head -> Row(
-                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 3.dp),
-                        horizontalArrangement = if (it.isMe) Arrangement.End else Arrangement.Start
-                    ) {
-                        if (!it.isMe) {
-                            T(it.m.name.uppercase(), 11.5f.sp, FontWeight.ExtraBold, TgBlue, spacing = 0.6.sp)
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        T(fmtClock(it.m.createdMs), 11.sp, color = Color(0xFF6B6B70))
                     }
                     is TItem.Bubble -> BubbleRow(
                         m = it.m,
                         isMe = it.isMe,
+                        hasTail = it.hasTail,
+                        gapTop = it.gapTop,
                         byId = byId,
                         rs = rxBy[it.m.id].orEmpty(),
                         me = App.user?.id ?: "",
@@ -582,23 +589,23 @@ private fun ThreadMessages(
                     )
                 }
             }
-            item(key = "pad") { Spacer(Modifier.height(10.dp)) }
         }
         AnimatedVisibility(
             visible = showJumpDown,
-            enter = scaleIn(spring(0.65f, Spring.StiffnessMedium), 0.7f) + fadeIn(tween(160)) + slideInVertically(tween(200)) { it / 2 },
-            exit = scaleOut(tween(130), 0.7f) + fadeOut(tween(130)) + slideOutVertically(tween(140)) { it / 2 },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 12.dp)
+            enter = scaleIn(spring(0.65f, Spring.StiffnessMedium), 0.7f) + fadeIn(tween(150)) + slideInVertically(tween(180)) { it / 2 },
+            exit = scaleOut(tween(120), 0.7f) + fadeOut(tween(120)) + slideOutVertically(tween(130)) { it / 2 },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp)
         ) {
             Box(
-                Modifier.size(38.dp).pressable(true, 0.86f) {
-                    scope.launch { if (items.isNotEmpty()) state.animateScrollToItem(items.lastIndex) }
-                }.clip(CircleShape).background(Panel2).border(1.dp, Hair, CircleShape),
+                Modifier.size(42.dp)
+                    .shadow(4.dp, CircleShape)
+                    .pressable(true, 0.88f) {
+                        scope.launch { if (items.isNotEmpty()) state.animateScrollToItem(items.lastIndex) }
+                    }
+                    .clip(CircleShape).background(TgGoDown).border(0.5.dp, Hair, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Box(Modifier.graphicsLayer { rotationZ = -90f }) {
-                    Glyph(G.BACK, 18.dp, Color.White, sw = 2.4f)
-                }
+                Glyph(G.CHEVRON_DOWN, 20.dp, TgSub, sw = 2.2f)
             }
         }
     }
@@ -608,6 +615,8 @@ private fun ThreadMessages(
 private fun BubbleRow(
     m: Msg,
     isMe: Boolean,
+    hasTail: Boolean,
+    gapTop: Boolean,
     byId: Map<Long, Msg>,
     rs: List<com.xcluice.app.data.Reaction>,
     me: String,
@@ -621,12 +630,21 @@ private fun BubbleRow(
     val a = remember { Animatable(if (pop) 0f else 1f) }
     LaunchedEffect(Unit) {
         App.renderedIds.add(m.id)
-        if (pop) a.animateTo(1f, spring(0.62f, 380f))
+        if (pop) a.animateTo(1f, spring(0.68f, 420f))
     }
     val haptic = LocalHapticFeedback.current
-    val maxW = (LocalConfiguration.current.screenWidthDp * 0.8f).dp
-    val flash by animateColorAsState(if (App.flashId == m.id) Color(0x33FFFFFF) else Color.Transparent, tween(450), label = "fl")
-    val selBg by animateColorAsState(if (selected) Color(0x283390EC) else Color.Transparent, tween(160), label = "sel")
+    val maxW = (LocalConfiguration.current.screenWidthDp * 0.80f).dp
+    val flash by animateColorAsState(if (App.flashId == m.id) Color(0x385F9DE3) else Color.Transparent, tween(420), label = "fl")
+    val selBg by animateColorAsState(if (selected) TgSelectedRow else Color.Transparent, tween(150), label = "sel")
+    val bubbleBg by animateColorAsState(
+        when {
+            isMe && selected -> TgOutSelected
+            isMe -> TgOut
+            selected -> TgInSelected
+            else -> TgIn
+        },
+        tween(150), label = "bbg"
+    )
 
     Row(
         Modifier.fillMaxWidth()
@@ -637,20 +655,25 @@ private fun BubbleRow(
                         if (selecting) onToggleSelect()
                         else if (m.isImage) onOpenImage()
                     },
-                    onDoubleTap = { if (!selecting) App.react(m.id, QUICK[0]) else onToggleSelect() },
+                    onDoubleTap = { if (!selecting) App.react(m.id, QUICK[1]) else onToggleSelect() },
                     onLongPress = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onToggleSelect()
                     }
                 )
             }
-            .padding(horizontal = 12.dp, vertical = 2.dp)
+            .padding(
+                start = if (isMe) 44.dp else 6.dp,
+                end = if (isMe) 6.dp else 44.dp,
+                top = if (gapTop) 6.dp else 1.5.dp,
+                bottom = 1.5.dp
+            )
             .graphicsLayer {
                 alpha = a.value.coerceIn(0f, 1f)
                 val v = a.value
-                translationY = (1f - v) * 14.dp.toPx()
-                scaleX = 0.95f + 0.05f * v; scaleY = 0.95f + 0.05f * v
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (isMe) 1f else 0f, 1f)
+                translationY = (1f - v) * 12.dp.toPx()
+                scaleX = 0.96f + 0.04f * v; scaleY = 0.96f + 0.04f * v
+                transformOrigin = TransformOrigin(if (isMe) 1f else 0f, 1f)
             },
         horizontalArrangement = if (isMe) Arrangement.End else Arrangement.Start,
         verticalAlignment = Alignment.CenterVertically
@@ -658,17 +681,11 @@ private fun BubbleRow(
         Column(horizontalAlignment = if (isMe) Alignment.End else Alignment.Start) {
             Box(Modifier.widthIn(max = maxW)) {
                 val mediaOnly = m.isImage && m.imageCaption.isBlank() && m.replyTo == null
-                val shape: androidx.compose.ui.graphics.Shape = if (mediaOnly) RoundedCornerShape(17.dp) else TgBubbleShape(isMe)
+                val shape: androidx.compose.ui.graphics.Shape = if (mediaOnly) RoundedCornerShape(17.dp) else TgBubbleShape(isMe, tail = hasTail)
                 Box(
                     Modifier
                         .clip(shape)
-                        .then(
-                            when {
-                                mediaOnly -> Modifier
-                                isMe -> Modifier.background(TgOut)
-                                else -> Modifier.background(TgIn)
-                            }
-                        )
+                        .then(if (mediaOnly) Modifier else Modifier.background(bubbleBg))
                         .drawBehind { drawRect(flash) }
                         .alpha05(m.temp && !m.isImage)
                         .padding(start = if (!mediaOnly && !isMe) 8.dp else 0.dp, end = if (!mediaOnly && isMe) 8.dp else 0.dp)
@@ -680,42 +697,53 @@ private fun BubbleRow(
                             val o = byId[ro]
                             Row(
                                 Modifier.padding(
-                                    start = if (m.isImage) 8.dp else 0.dp,
-                                    end = if (m.isImage) 8.dp else 0.dp,
-                                    top = if (m.isImage) 8.dp else 0.dp,
+                                    start = if (m.isImage) 6.dp else 0.dp,
+                                    end = if (m.isImage) 6.dp else 0.dp,
+                                    top = if (m.isImage) 6.dp else 0.dp,
                                     bottom = if (m.isImage) 6.dp else 4.dp
                                 ).height(IntrinsicSize.Min)
-                                    .clip(RoundedCornerShape(0.dp, 8.dp, 8.dp, 0.dp))
-                                    .background(if (isMe) Color(0x29000000) else Glass2)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(if (isMe) Color(0x26FFFFFF) else Color(0x1879C4FC))
                                     .pointerInput(ro, selecting) {
                                         detectTapGestures(onTap = { if (selecting) onToggleSelect() else onJump(ro) })
                                     }
                             ) {
-                                Box(Modifier.width(2.dp).fillMaxHeight().background(if (isMe) Color.White.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.28f)))
-                                Column(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
+                                Box(
+                                    Modifier.width(3.dp).fillMaxHeight()
+                                        .background(if (isMe) TgReplyLineOut else TgReplyLineIn)
+                                )
+                                Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
                                     T(
-                                        if (o == null) "" else if (o.uid == me) "ME" else o.name.uppercase(), 11.sp, FontWeight.Bold,
-                                        if (isMe) Color(0xD9FFFFFF) else if (o?.uid == me) Color(0xFFF23C57) else Color(0xFF8E8E93), spacing = 0.4.sp, maxLines = 1
+                                        if (o == null) "Deleted message" else if (o.uid == me) "You" else o.name,
+                                        13.sp, FontWeight.SemiBold,
+                                        if (isMe) TgReplyNameOut else TgReplyNameIn,
+                                        maxLines = 1
                                     )
                                     T(
-                                        o?.preview?.take(120) ?: "Original message deleted", 13.sp,
-                                        color = if (isMe) Color(0xD9FFFFFF) else Soft, maxLines = 1
+                                        o?.preview?.take(120) ?: "Original message deleted", 13.5f.sp,
+                                        color = Color(0xE6FFFFFF), maxLines = 1
                                     )
                                 }
                             }
                         }
                         when {
                             m.isAudio -> VoiceBubble(m, isMe)
-                            m.isImage -> ImageBubble(m, selecting)
-                            !selecting && firstUrl(m.text) != null -> LinkText(m.text, 16.sp, Color.White, lineHeight = 22.sp, linkColor = Color.White)
-                            else -> T(m.text, 16.sp, color = Color.White, lineHeight = 22.sp)
+                            m.isImage -> ImageBubble(m, isMe, selecting)
+                            !selecting && firstUrl(m.text) != null -> LinkText(
+                                m.text, 16.sp, Color(0xFFFAFAFA), lineHeight = 21.sp,
+                                linkColor = if (isMe) TgLinkOut else TgLinkIn
+                            )
+                            else -> T(m.text, 16.sp, color = Color(0xFFFAFAFA), lineHeight = 21.sp)
                         }
-                        if (!m.isImage) Row(
-                            Modifier.align(Alignment.End).padding(top = 1.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            T(fmtClock(m.createdMs), 11.sp, color = if (isMe) TgOutTime else TgTime)
-                            if (isMe) T(if (m.temp) "\u25CB" else "\u2713", 11.sp, FontWeight.Bold, Color(0xE1C9F0FF))
+                        if (!m.isImage) {
+                            Row(
+                                Modifier.align(Alignment.End).padding(top = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                T(fmtClock(m.createdMs), 11.sp, color = if (isMe) TgOutTime else TgTime)
+                                if (isMe) TgCheckmarks(sending = m.temp, doubleCheck = true, tint = TgOutCheck, dp = 13.dp)
+                            }
                         }
                     }
                 }
@@ -725,15 +753,18 @@ private fun BubbleRow(
                 val counts = rs.groupingBy { it.emoji }.eachCount()
                 val mine = rs.any { it.uid == me }
                 Row(
-                    Modifier.padding(horizontal = 8.dp).offset(y = (-6).dp).popIn()
-                        .clip(CircleShape).background(if (mine) Color(0x383390EC) else Glass)
-                        .padding(horizontal = 9.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
+                    Modifier.padding(start = if (isMe) 0.dp else 10.dp, end = if (isMe) 10.dp else 0.dp, top = 3.dp)
+                        .popIn()
+                        .clip(CircleShape)
+                        .background(if (mine) TgBlue.copy(alpha = 0.28f) else TgDialogGray)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     counts.forEach { (e, c) ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             T(e, 13.sp)
-                            if (c > 1) T(c.toString(), 11.sp, color = Soft, modifier = Modifier.padding(start = 3.dp))
+                            if (c > 1) T(c.toString(), 11.5f.sp, FontWeight.SemiBold, if (mine) Color.White else Soft, modifier = Modifier.padding(start = 3.dp))
                         }
                     }
                 }
@@ -743,7 +774,7 @@ private fun BubbleRow(
 }
 
 @Composable
-private fun ImageBubble(m: Msg, selecting: Boolean) {
+private fun ImageBubble(m: Msg, isMe: Boolean, selecting: Boolean) {
     val ctx = LocalContext.current
     val src: Any = remember(m.imageUrl) {
         when {
@@ -760,7 +791,7 @@ private fun ImageBubble(m: Msg, selecting: Boolean) {
     Column(Modifier.widthIn(min = if (isSticker) 140.dp else 180.dp, max = 276.dp)) {
         Box(
             Modifier.fillMaxWidth().heightIn(min = if (isSticker) 120.dp else 140.dp, max = 310.dp)
-                .background(if (isSticker) Color.Transparent else Color(0xFF141416))
+                .background(if (isSticker) Color.Transparent else TgIn)
         ) {
             AsyncImage(
                 model = model,
@@ -789,22 +820,29 @@ private fun ImageBubble(m: Msg, selecting: Boolean) {
                 }
             }
             if (cap.isBlank()) {
-                Box(
-                    Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                Row(
+                    Modifier.align(Alignment.BottomEnd).padding(7.dp)
                         .clip(CircleShape).background(Color(0x8C000000))
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                        .padding(horizontal = 7.dp, vertical = 2.5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     T(fmtClock(m.createdMs), 10.5f.sp, FontWeight.Medium, Color(0xF0FFFFFF))
+                    if (isMe) TgCheckmarks(sending = m.temp, doubleCheck = true, tint = Color.White, dp = 12.dp)
                 }
             }
         }
         if (cap.isNotBlank()) {
-            Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = 7.dp)) {
-                if (!selecting && firstUrl(cap) != null) LinkText(cap, 15.sp, Color.White, lineHeight = 20.sp, linkColor = Color.White)
-                else T(cap, 15.sp, color = Color.White, lineHeight = 20.sp)
+            Column(Modifier.padding(start = 11.dp, end = 11.dp, top = 7.dp, bottom = 6.dp)) {
+                if (!selecting && firstUrl(cap) != null) LinkText(cap, 15.5f.sp, Color(0xFFFAFAFA), lineHeight = 20.sp, linkColor = if (isMe) TgLinkOut else TgLinkIn)
+                else T(cap, 15.5f.sp, color = Color(0xFFFAFAFA), lineHeight = 20.sp)
                 Spacer(Modifier.height(2.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    T(fmtClock(m.createdMs), 10.5f.sp, color = Color(0xCCFFFFFF))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    T(fmtClock(m.createdMs), 11.sp, color = if (isMe) TgOutTime else TgTime)
+                    if (isMe) {
+                        Spacer(Modifier.width(3.dp))
+                        TgCheckmarks(sending = m.temp, doubleCheck = true, tint = TgOutCheck, dp = 13.dp)
+                    }
                 }
             }
         }
@@ -827,7 +865,6 @@ private fun ImageDraftOverlay(
     val current = uris.getOrNull(safeIdx) ?: return
 
     Box(Modifier.fillMaxSize().background(Color.Black).blockTouches()) {
-        // Full-screen preview
         AnimatedContent(
             targetState = current,
             transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
@@ -841,45 +878,39 @@ private fun ImageDraftOverlay(
             )
         }
 
-        // Top bar
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp)
+            Modifier.fillMaxWidth().background(Color(0x99000000)).statusBarsPadding().height(54.dp)
+                .padding(horizontal = 8.dp)
                 .align(Alignment.TopCenter),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Box(
-                Modifier.size(38.dp).pressable(true, 0.86f) { onClose() }.clip(CircleShape).background(Color(0x99000000)),
+                Modifier.size(40.dp).pressable(true, 0.86f) { onClose() }.clip(CircleShape),
                 contentAlignment = Alignment.Center
-            ) { Glyph(G.CLOSE, 18.dp, Color.White, sw = 2.4f) }
-            Box(
-                Modifier.clip(CircleShape).background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                T(
-                    if (uris.size > 1) "$recipientName · ${safeIdx + 1}/${uris.size}" else recipientName,
-                    13.sp, FontWeight.SemiBold, Color.White, maxLines = 1
-                )
-            }
-            Spacer(Modifier.weight(1f))
+            ) { Glyph(G.BACK, 22.dp, Color.White, sw = 2.2f) }
+            T(
+                if (uris.size > 1) "$recipientName · ${safeIdx + 1}/${uris.size}" else recipientName,
+                16.sp, FontWeight.SemiBold, Color.White, maxLines = 1, modifier = Modifier.weight(1f)
+            )
             if (uris.size > 1) {
                 Box(
-                    Modifier.size(38.dp).pressable(true, 0.86f) {
+                    Modifier.size(40.dp).pressable(true, 0.86f) {
                         val next = uris.toMutableList().apply { removeAt(safeIdx) }
                         if (next.isEmpty()) onClose()
                         else {
                             idx = safeIdx.coerceAtMost(next.lastIndex)
                             onUpdateUris(next)
                         }
-                    }.clip(CircleShape).background(Color(0x99000000)),
+                    }.clip(CircleShape),
                     contentAlignment = Alignment.Center
-                ) { Glyph(G.TRASH, 18.dp, Color.White) }
+                ) { Glyph(G.TRASH, 20.dp, Color.White) }
             }
         }
 
-        // Bottom thumbnail strip + WhatsApp-style caption bar
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000), Color.Black)))
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000), TgPanel)))
                 .navigationBarsPadding().imePadding()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -892,8 +923,8 @@ private fun ImageDraftOverlay(
                         Box(
                             Modifier.size(54.dp)
                                 .graphicsLayer { scaleX = thScale; scaleY = thScale }
-                                .clip(RoundedCornerShape(10.dp))
-                                .border(if (active) 2.dp else 1.dp, if (active) Color.White else Hair, RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(8.dp))
+                                .border(if (active) 2.dp else 1.dp, if (active) TgBlue else Hair, RoundedCornerShape(8.dp))
                                 .pressable(true, 0.92f) { idx = i }
                         ) {
                             AsyncImage(u, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -901,32 +932,32 @@ private fun ImageDraftOverlay(
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BasicTextField(
                     value = caption,
                     onValueChange = { caption = it },
-                    textStyle = TextStyle(color = Color.White, fontSize = 15.5f.sp),
-                    cursorBrush = SolidColor(Color.White),
+                    textStyle = TextStyle(color = TgText, fontSize = 16.sp),
+                    cursorBrush = SolidColor(TgBlue),
                     maxLines = 4,
                     modifier = Modifier.weight(1f),
                     decorationBox = { inner ->
                         Box(
                             Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp))
-                                .background(Color(0xFF1C1C1E))
+                                .background(TgBar)
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
-                            if (caption.isEmpty()) T("Add a caption…", 15.5f.sp, color = Muted)
+                            if (caption.isEmpty()) T("Add a caption…", 16.sp, color = TgHint)
                             inner()
                         }
                     }
                 )
                 Box(
-                    Modifier.size(46.dp).pressable(true, 0.86f) { onSend(uris, caption) }
+                    Modifier.size(46.dp).pressable(true, 0.88f) { onSend(uris, caption) }
                         .clip(CircleShape)
                         .background(TgBlue),
                     contentAlignment = Alignment.Center
-                ) { Glyph(G.SEND, 20.dp, Color.White, sw = 2.4f) }
+                ) { Glyph(G.SEND, 21.dp, Color.White, filled = true) }
             }
         }
     }
@@ -1067,27 +1098,27 @@ private fun ChatImageViewer(msg: Msg, onClose: () -> Unit) {
 
         AnimatedVisibility(chrome, enter = fadeIn(tween(150)) + slideInVertically(tween(200)) { -it / 2 }, exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it / 2 }, modifier = Modifier.align(Alignment.TopCenter)) {
             Row(
-                Modifier.fillMaxWidth().background(Color(0x99000000)).statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().background(Color(0x99000000)).statusBarsPadding().height(54.dp)
+                    .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(
-                    Modifier.size(36.dp).pressable(true, 0.86f) { onClose() }.clip(CircleShape).background(Glass),
+                    Modifier.size(40.dp).pressable(true, 0.86f) { onClose() }.clip(CircleShape),
                     contentAlignment = Alignment.Center
-                ) { Glyph(G.BACK, 20.dp, Color.White, sw = 2.4f) }
+                ) { Glyph(G.BACK, 22.dp, Color.White, sw = 2.2f) }
                 Column(Modifier.weight(1f)) {
-                    T(if (msg.uid == App.user?.id) "You" else msg.name, 15.sp, FontWeight.SemiBold, maxLines = 1)
-                    T("${dayLabel(msg.createdMs)}, ${fmtClock(msg.createdMs)}", 12.sp, color = Soft, maxLines = 1)
+                    T(if (msg.uid == App.user?.id) "You" else msg.name, 16.sp, FontWeight.SemiBold, maxLines = 1)
+                    T("${dayLabel(msg.createdMs)} at ${fmtClock(msg.createdMs)}", 12.5f.sp, color = TgBarSubtitle, maxLines = 1)
                 }
                 Box(
-                    Modifier.size(36.dp).pressable(!saving, 0.86f) { saveToGallery() }.clip(CircleShape).background(Glass),
+                    Modifier.size(40.dp).pressable(!saving, 0.86f) { saveToGallery() }.clip(CircleShape),
                     contentAlignment = Alignment.Center
-                ) { if (saving) Spinner(16.dp) else Glyph(G.DOWNLOAD, 18.dp, Color.White) }
+                ) { if (saving) Spinner(18.dp, Color.White) else Glyph(G.DOWNLOAD, 20.dp, Color.White) }
                 Box(
-                    Modifier.size(36.dp).pressable(true, 0.86f) { sharePhoto() }.clip(CircleShape).background(Glass),
+                    Modifier.size(40.dp).pressable(true, 0.86f) { sharePhoto() }.clip(CircleShape),
                     contentAlignment = Alignment.Center
-                ) { Glyph(G.SHARE, 18.dp, Color.White) }
+                ) { Glyph(G.SHARE, 20.dp, Color.White) }
             }
         }
 
@@ -1107,10 +1138,10 @@ private fun ChatImageViewer(msg: Msg, onClose: () -> Unit) {
     }
 }
 
-private val PaddingForText = PaddingValues(horizontal = 14.dp, vertical = 9.dp)
-private val PaddingForAudio = PaddingValues(5.dp)
+private val PaddingForText = PaddingValues(start = 12.dp, end = 11.dp, top = 7.dp, bottom = 6.dp)
+private val PaddingForAudio = PaddingValues(start = 8.dp, end = 10.dp, top = 7.dp, bottom = 6.dp)
 
-private fun Modifier.alpha05(temp: Boolean): Modifier = if (temp) this.graphicsLayer { alpha = 0.6f } else this
+private fun Modifier.alpha05(temp: Boolean): Modifier = if (temp) this.graphicsLayer { alpha = 0.68f } else this
 
 private fun Modifier.popIn(): Modifier = composed {
     val a = remember { Animatable(0f) }
@@ -1169,42 +1200,45 @@ private fun VoiceBubble(m: Msg, isMe: Boolean) {
     val playing = VoicePlayer.playingId == m.id
     val bars = remember(m.id) { barHeights(m.id) }
     val shown = if (playing && VoicePlayer.seconds > 0f) fmtDur(VoicePlayer.seconds) else fmtDur(m.audioDur.toFloat())
-    val fg = if (isMe) Color.White else TgBlue
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(end = 10.dp)) {
+    val fillCol = if (isMe) Color.White else TgBlue
+    val trackCol = if (isMe) TgOutSeekbar.copy(alpha = 0.48f) else TgInSeekbar
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(
-            Modifier.size(36.dp).pressable(true, 0.86f) { VoicePlayer.toggle(m.id, m.audioUrl) }
+            Modifier.size(42.dp).pressable(true, 0.88f) { VoicePlayer.toggle(m.id, m.audioUrl) }
                 .clip(CircleShape).background(if (isMe) Color.White else TgBlue),
             contentAlignment = Alignment.Center
         ) {
             AnimatedContent(
                 targetState = playing,
-                transitionSpec = { (scaleIn(tween(150), 0.6f) + fadeIn(tween(140))) togetherWith (scaleOut(tween(110), 0.6f) + fadeOut(tween(110))) },
+                transitionSpec = { (scaleIn(tween(140), 0.6f) + fadeIn(tween(130))) togetherWith (scaleOut(tween(110), 0.6f) + fadeOut(tween(110))) },
                 label = "vp"
             ) { pl ->
-                Glyph(if (pl) G.PAUSE else G.PLAY, 16.dp, if (isMe) Color(0xFF0A8FD6) else Color.White)
+                Glyph(if (pl) G.PAUSE else G.PLAY, 18.dp, if (isMe) TgOut else Color.White)
             }
         }
-        val phase = if (playing) {
-            val t = rememberInfiniteTransition(label = "wv")
-            val ph by t.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(700, easing = LinearEasing)), label = "ph")
-            ph
-        } else 0f
-        Canvas(Modifier.width(150.dp).height(30.dp)) {
-            val n = bars.size
-            val gap = 2.dp.toPx()
-            val bw = (size.width - gap * (n - 1)) / n
-            val prog = if (playing) VoicePlayer.progress else 0f
-            val k = (prog * n).toInt()
-            for (i in 0 until n) {
-                val pulse = if (playing) 0.82f + 0.18f * sin(phase + i * 0.7f) else 1f
-                val h = bars[i] * size.height * pulse
-                drawRoundRect(
-                    if (i < k) fg else Color.White.copy(alpha = if (isMe) 0.45f else 0.28f),
-                    Offset(i * (bw + gap), (size.height - h) / 2f), Size(bw, h), CornerRadius(bw / 2f, bw / 2f)
-                )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val phase = if (playing) {
+                val t = rememberInfiniteTransition(label = "wv")
+                val ph by t.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(700, easing = LinearEasing)), label = "ph")
+                ph
+            } else 0f
+            Canvas(Modifier.width(156.dp).height(24.dp)) {
+                val n = bars.size
+                val gap = 2.dp.toPx()
+                val bw = (size.width - gap * (n - 1)) / n
+                val prog = if (playing) VoicePlayer.progress else 0f
+                val k = (prog * n).toInt()
+                for (i in 0 until n) {
+                    val pulse = if (playing) 0.82f + 0.18f * sin(phase + i * 0.7f) else 1f
+                    val h = bars[i] * size.height * pulse
+                    drawRoundRect(
+                        if (i < k) fillCol else trackCol,
+                        Offset(i * (bw + gap), (size.height - h) / 2f), Size(bw, h), CornerRadius(bw / 2f, bw / 2f)
+                    )
+                }
             }
+            T(shown, 11.5f.sp, color = if (isMe) TgOutTime else TgTime)
         }
-        T(shown, 12.sp, color = if (isMe) Color(0xE6FFFFFF) else Soft, modifier = Modifier.width(34.dp), align = TextAlign.End)
     }
 }
 
@@ -1213,7 +1247,6 @@ private fun Composer(onPickImages: (List<Uri>) -> Unit) {
     var text by remember { mutableStateOf("") }
     var recording by remember { mutableStateOf(false) }
     var secs by remember { mutableIntStateOf(0) }
-    var focused by remember { mutableStateOf(false) }
     var pendingCamUri by remember { mutableStateOf<Uri?>(null) }
     val ctx = LocalContext.current
     val recorder = remember { Recorder(ctx) }
@@ -1254,165 +1287,168 @@ private fun Composer(onPickImages: (List<Uri>) -> Unit) {
     }
     fun send() { App.sendText(text); text = "" }
 
-    val inputBg by animateColorAsState(if (focused) Color(0xFF232326) else Glass, tween(200), label = "inBg")
-
     Column(
-        Modifier.fillMaxWidth().background(TgBar)
+        Modifier.fillMaxWidth().background(TgPanel)
+            .drawBehind { drawLine(TgPanelShadow, Offset.Zero, Offset(size.width, 0f), 0.75.dp.toPx()) }
             .navigationBarsPadding().imePadding()
-            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp)
     ) {
-        AnimatedVisibility(App.reply != null, enter = expandVertically(tween(220)) + fadeIn(), exit = shrinkVertically(tween(180)) + fadeOut()) {
+        AnimatedVisibility(App.reply != null, enter = expandVertically(tween(200, easing = OutExpo)) + fadeIn(), exit = shrinkVertically(tween(160)) + fadeOut()) {
             val r = App.reply
             Row(
-                Modifier.padding(start = 2.dp, end = 2.dp, bottom = 8.dp).fillMaxWidth().height(IntrinsicSize.Min)
-                    .clip(RoundedCornerShape(0.dp, 12.dp, 12.dp, 0.dp)).background(Glass2),
-                verticalAlignment = Alignment.CenterVertically
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min)
+                    .drawBehind { drawLine(TgDivider, Offset(0f, size.height), Offset(size.width, size.height), 0.75.dp.toPx()) }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Box(Modifier.width(3.dp).fillMaxHeight().background(Color.White))
-                Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 7.dp)) {
-                    T("Replying to " + (if (r?.uid == App.user?.id) "ME" else (r?.name ?: "")), 11.sp, FontWeight.Bold, Color.White, maxLines = 1)
-                    T(r?.preview?.take(90) ?: "", 13.sp, color = Soft, maxLines = 1)
+                Glyph(G.REPLY, 20.dp, TgBlueText)
+                Box(Modifier.width(2.dp).fillMaxHeight().background(TgBlue))
+                Column(Modifier.weight(1f)) {
+                    T(
+                        "Reply to " + (if (r?.uid == App.user?.id) "You" else (r?.name ?: "")),
+                        13.sp, FontWeight.SemiBold, TgReplyPanelName, maxLines = 1
+                    )
+                    T(r?.preview?.take(90) ?: "", 13.5f.sp, color = TgSub, maxLines = 1)
                 }
                 Box(
-                    Modifier.padding(end = 8.dp).size(30.dp).pressable(true, 0.85f) { App.reply = null }.clip(CircleShape).background(Glass),
+                    Modifier.size(34.dp).pressable(true, 0.85f) { App.reply = null }.clip(CircleShape),
                     contentAlignment = Alignment.Center
-                ) { Glyph(G.CLOSE, 14.dp, Color.White, sw = 2.6f) }
+                ) { Glyph(G.CLOSE, 18.dp, TgHint, sw = 2.2f) }
             }
         }
+
         AnimatedContent(
             targetState = recording,
-            transitionSpec = { (fadeIn(tween(200)) + scaleIn(initialScale = 0.96f)) togetherWith fadeOut(tween(120)) },
+            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
             label = "composer"
         ) { rec ->
             if (!rec) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        Modifier.weight(1f).heightIn(min = 42.dp).clip(RoundedCornerShape(21.dp)).background(inputBg)
-                            .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        AndroidView(
-                            factory = { c ->
-                                EditText(c).apply {
-                                    background = null
-                                    setTextColor(android.graphics.Color.WHITE)
-                                    setHintTextColor(0xFF8E8E93.toInt())
-                                    hint = "Send a chat"
-                                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                                    setPadding(0, 10, 0, 10)
-                                    maxLines = 5
-                                    gravity = Gravity.CENTER_VERTICAL
-                                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                                    setOnFocusChangeListener { _, has -> focused = has }
-                                    addTextChangedListener(object : TextWatcher {
-                                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                                            val v = s?.toString() ?: ""
-                                            if (text != v) {
-                                                text = v
-                                                App.onTypingInput()
-                                            }
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    AndroidView(
+                        factory = { c ->
+                            EditText(c).apply {
+                                background = null
+                                setTextColor(android.graphics.Color.WHITE)
+                                setHintTextColor(0x64FFFFFF)
+                                hint = "Message"
+                                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                                setPadding(0, 10, 0, 10)
+                                maxLines = 6
+                                gravity = Gravity.CENTER_VERTICAL
+                                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                                addTextChangedListener(object : TextWatcher {
+                                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                                        val v = s?.toString() ?: ""
+                                        if (text != v) {
+                                            text = v
+                                            App.onTypingInput()
                                         }
-                                        override fun afterTextChanged(s: Editable?) {}
-                                    })
-                                    ViewCompat.setOnReceiveContentListener(
-                                        this,
-                                        arrayOf("image/*", "image/gif", "image/webp", "image/png", "image/jpeg")
-                                    ) { _, payload ->
-                                        val split = payload.partition { item -> item.uri != null }
-                                        val uriContent = split.first
-                                        val remaining = split.second
-                                        if (uriContent != null) {
-                                            val clip = uriContent.clip
-                                            val savedUris = ArrayList<Uri>()
-                                            for (i in 0 until clip.itemCount) {
-                                                val uri = clip.getItemAt(i).uri ?: continue
-                                                runCatching {
-                                                    val mime = c.contentResolver.getType(uri) ?: "image/gif"
-                                                    val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
-                                                        ?.takeIf { it.isNotBlank() } ?: "gif"
-                                                    val outFile = File(c.cacheDir, "gboard_${System.nanoTime()}.$ext")
-                                                    c.contentResolver.openInputStream(uri)?.use { ins ->
-                                                        outFile.outputStream().use { ins.copyTo(it, 64 * 1024) }
-                                                    }
-                                                    if (outFile.exists() && outFile.length() > 0L) {
-                                                        savedUris.add(Uri.fromFile(outFile))
-                                                    }
+                                    }
+                                    override fun afterTextChanged(s: Editable?) {}
+                                })
+                                ViewCompat.setOnReceiveContentListener(
+                                    this,
+                                    arrayOf("image/*", "image/gif", "image/webp", "image/png", "image/jpeg")
+                                ) { _, payload ->
+                                    val split = payload.partition { item -> item.uri != null }
+                                    val uriContent = split.first
+                                    val remaining = split.second
+                                    if (uriContent != null) {
+                                        val clip = uriContent.clip
+                                        val savedUris = ArrayList<Uri>()
+                                        for (i in 0 until clip.itemCount) {
+                                            val uri = clip.getItemAt(i).uri ?: continue
+                                            runCatching {
+                                                val mime = c.contentResolver.getType(uri) ?: "image/gif"
+                                                val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+                                                    ?.takeIf { it.isNotBlank() } ?: "gif"
+                                                val outFile = File(c.cacheDir, "gboard_${System.nanoTime()}.$ext")
+                                                c.contentResolver.openInputStream(uri)?.use { ins ->
+                                                    outFile.outputStream().use { ins.copyTo(it, 64 * 1024) }
+                                                }
+                                                if (outFile.exists() && outFile.length() > 0L) {
+                                                    savedUris.add(Uri.fromFile(outFile))
                                                 }
                                             }
-                                            if (savedUris.isNotEmpty()) {
-                                                App.sendImages(savedUris, "")
-                                            }
                                         }
-                                        remaining
+                                        if (savedUris.isNotEmpty()) {
+                                            App.sendImages(savedUris, "")
+                                        }
                                     }
+                                    remaining
                                 }
-                            },
-                            update = { et ->
-                                if (et.text?.toString() != text) {
-                                    et.setText(text)
-                                    et.setSelection(text.length)
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        Box(
-                            Modifier.size(34.dp).pressable(true, 0.85f) { galleryPicker.launch("image/*") }.clip(CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) { Glyph(G.IMAGE, 20.dp, Soft) }
-                        AnimatedVisibility(
-                            visible = text.isEmpty(),
-                            enter = expandHorizontally(tween(180)) + scaleIn(tween(180), 0.7f) + fadeIn(tween(160)),
-                            exit = shrinkHorizontally(tween(150)) + scaleOut(tween(130), 0.7f) + fadeOut(tween(120))
-                        ) {
+                            }
+                        },
+                        update = { et ->
+                            if (et.text?.toString() != text) {
+                                et.setText(text)
+                                et.setSelection(text.length)
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    AnimatedVisibility(
+                        visible = text.isEmpty(),
+                        enter = expandHorizontally(tween(160)) + fadeIn(tween(140)),
+                        exit = shrinkHorizontally(tween(140)) + fadeOut(tween(110))
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
-                                Modifier.size(34.dp).pressable(true, 0.85f) { launchCamera() }.clip(CircleShape),
+                                Modifier.size(40.dp).pressable(true, 0.85f) { galleryPicker.launch("image/*") }.clip(CircleShape),
                                 contentAlignment = Alignment.Center
-                            ) { Glyph(G.CAMERA, 20.dp, Soft) }
+                            ) { Glyph(G.PAPERCLIP, 21.dp, TgHint, sw = 1.9f) }
+                            Box(
+                                Modifier.size(40.dp).pressable(true, 0.85f) { launchCamera() }.clip(CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) { Glyph(G.CAMERA, 21.dp, TgHint, sw = 1.9f) }
                         }
                     }
                     AnimatedContent(
                         targetState = text.isNotBlank(),
-                        transitionSpec = { (scaleIn(spring(0.5f, Spring.StiffnessMedium), 0.3f) + fadeIn()) togetherWith (scaleOut(targetScale = 0.3f) + fadeOut(tween(100))) },
+                        transitionSpec = { (scaleIn(spring(0.55f, Spring.StiffnessMedium), 0.4f) + fadeIn(tween(120))) togetherWith (scaleOut(targetScale = 0.4f) + fadeOut(tween(90))) },
                         label = "action"
                     ) { has ->
                         if (has) {
                             Box(
-                                Modifier.size(42.dp).pressable(true, 0.86f) { send() }.clip(CircleShape).background(TgBlue),
+                                Modifier.size(42.dp).pressable(true, 0.86f) { send() }.clip(CircleShape),
                                 contentAlignment = Alignment.Center
-                            ) { Glyph(G.SEND, 19.dp, Color.White, sw = 2.4f) }
+                            ) { Glyph(G.SEND, 24.dp, TgBlue, filled = true) }
                         } else {
                             Box(
                                 Modifier.size(42.dp).pressable(true, 0.86f) {
                                     if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startRec()
                                     else perm.launch(Manifest.permission.RECORD_AUDIO)
-                                }.clip(CircleShape).background(Glass),
+                                }.clip(CircleShape),
                                 contentAlignment = Alignment.Center
-                            ) { Glyph(G.MIC, 20.dp, Color.White) }
+                            ) { Glyph(G.MIC, 22.dp, TgHint, sw = 2.0f) }
                         }
                     }
                 }
             } else {
                 Row(
-                    Modifier.fillMaxWidth().height(46.dp).clip(CircleShape).background(Glass2).padding(start = 16.dp, end = 4.dp),
+                    Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val t = rememberInfiniteTransition(label = "rec")
-                    val s by t.animateFloat(0.7f, 1.25f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "rs")
-                    Box(Modifier.size(10.dp).graphicsLayer { scaleX = s; scaleY = s }.clip(CircleShape).background(Color(0xFFFF3B4E)))
-                    Spacer(Modifier.width(12.dp))
-                    T(fmtDur(secs.toFloat()), 15.sp, FontWeight.SemiBold, Color.White, modifier = Modifier.weight(1f))
+                    val s by t.animateFloat(0.75f, 1.22f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "rs")
+                    Box(Modifier.size(9.dp).graphicsLayer { scaleX = s; scaleY = s }.clip(CircleShape).background(TgRed))
+                    Spacer(Modifier.width(10.dp))
+                    T(fmtDur(secs.toFloat()), 16.sp, FontWeight.Medium, Color(0xCCFFFFFF))
+                    Spacer(Modifier.weight(1f))
                     Box(
-                        Modifier.size(38.dp).pressable(true, 0.85f) { stopRec(true) }.clip(CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) { Glyph(G.TRASH, 19.dp, Soft) }
-                    Spacer(Modifier.width(4.dp))
+                        Modifier.pressable(true, 0.9f) { stopRec(true) }.padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) { T("Cancel", 15.sp, FontWeight.SemiBold, TgRecordCancel) }
+                    Spacer(Modifier.width(6.dp))
                     Box(
-                        Modifier.size(38.dp).pressable(true, 0.85f) { stopRec(false) }.clip(CircleShape).background(Color.White),
+                        Modifier.size(38.dp).pressable(true, 0.86f) { stopRec(false) }.clip(CircleShape).background(TgBlue),
                         contentAlignment = Alignment.Center
-                    ) { Glyph(G.SEND, 18.dp, Color.Black, sw = 2.4f) }
+                    ) { Glyph(G.SEND, 18.dp, Color.White, filled = true) }
                 }
             }
         }
