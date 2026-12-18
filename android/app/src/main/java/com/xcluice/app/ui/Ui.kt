@@ -61,11 +61,17 @@ val Panel2 = Color(0xFF1C1C1E)
 val Muted = Color(0xFF8E8E93)
 val Soft = Color(0xFFC7C7CC)
 val Hair = Color(0x14FFFFFF)
-val TgBlue = Color(0xFF3390EC)
-val TgOut = Color(0xFF2B5278)
-val TgIn = Color(0xFF212121)
-val TgBar = Color(0xFF1C1C1D)
-val TgTime = Color(0xFF8D9CAA)
+// Telegram "Night" theme (night.attheme)
+val TgBlue = Color(0xFF229AF0)      // chat_messagePanelSend
+val TgOut = Color(0xFF366CAF)       // chat_outBubble
+val TgIn = Color(0xFF1F2123)        // chat_inBubble
+val TgBar = Color(0xFF232326)       // actionBarDefault
+val TgTime = Color(0xFF7D7F81)      // chat_inTimeText
+val TgOutTime = Color(0xFF94D3F6)   // chat_outTimeText
+val TgPanel = Color(0xFF1E1E1F)     // chat_messagePanelBackground
+val TgDialog = Color(0xFF1E1E1E)    // dialogBackground
+val TgBadge = Color(0xFF399EF3)     // chats_unreadCounter
+val TgBadgeMuted = Color(0xFF454545)
 val Glass = Color(0x1AFFFFFF)
 val Glass2 = Color(0x12FFFFFF)
 
@@ -331,4 +337,34 @@ fun DotField(modifier: Modifier = Modifier, spacing: Dp = 26.dp, strength: Float
 @Composable
 fun Dot(dp: Dp, color: Color, modifier: Modifier = Modifier) {
     Box(modifier.size(dp).clip(CircleShape).background(color))
+}
+
+
+/** Port of Telegram's MessageDrawable.generatePath (text bubble, 17dp radius, 8dp tail inset). */
+class TgBubbleShape(private val out: Boolean) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline {
+        fun dp(v: Float) = v * density.density
+        val w = size.width; val h = size.height
+        val rad = minOf(dp(17f), h / 2f); val small = dp(6f)
+        val path = androidx.compose.ui.graphics.Path()
+        fun arc(l: Float, t: Float, r: Float, b: Float, st: Float, sw: Float) =
+            path.arcTo(androidx.compose.ui.geometry.Rect(l, t, r, b), st, sw, false)
+        if (out) {
+            path.moveTo(w - dp(2.6f), h)
+            path.lineTo(rad, h); arc(0f, h - rad * 2, rad * 2, h, 90f, 90f)
+            path.lineTo(0f, rad); arc(0f, 0f, rad * 2, rad * 2, 180f, 90f)
+            path.lineTo(w - dp(8) - rad, 0f); arc(w - dp(8) - rad * 2, 0f, w - dp(8), rad * 2, 270f, 90f)
+            path.lineTo(w - dp(8), h - small - dp(3))
+            arc(w - dp(8), h - small * 2 - dp(9), w - dp(7) + small * 2, h - dp(1), 180f, -83f)
+        } else {
+            path.moveTo(dp(2.6f), h)
+            path.lineTo(w - rad, h); arc(w - rad * 2, h - rad * 2, w, h, 90f, -90f)
+            path.lineTo(w, rad); arc(w - rad * 2, 0f, w, rad * 2, 0f, -90f)
+            path.lineTo(dp(8) + rad, 0f); arc(dp(8), 0f, dp(8) + rad * 2, rad * 2, 270f, -90f)
+            path.lineTo(dp(8), h - small - dp(3))
+            arc(dp(7) - small * 2, h - small * 2 - dp(9), dp(8), h - dp(1), 0f, 83f)
+        }
+        path.close()
+        return androidx.compose.ui.graphics.Outline.Generic(path)
+    }
 }

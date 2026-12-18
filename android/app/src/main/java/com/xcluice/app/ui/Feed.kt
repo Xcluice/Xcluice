@@ -188,7 +188,7 @@ fun FeedTab() {
             visible = App.user != null && !searchOpen,
             enter = scaleIn(spring(0.62f, Spring.StiffnessMedium), 0.7f) + fadeIn(tween(180)),
             exit = scaleOut(tween(140), 0.7f) + fadeOut(tween(140)),
-            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 74.dp)
+            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 88.dp)
         ) {
             Box(Modifier.size(56.dp).pressable(true, 0.86f) { App.composing = true }.clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
                 Glyph(G.PLUS, 28.dp, Color.Black, sw = 2.8f)

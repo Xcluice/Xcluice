@@ -38,7 +38,7 @@ jobs:
           tag_name: android-build-${{ github.run_number }}
           name: Xcluice app build ${{ github.run_number }}
           body: |
-            - Telegram-style look: flat bottom bar with bouncing icons, Telegram-blue bubbles with time inside, new chat list rows and a sliding chat transition
+            - Telegram port: real Night theme colours, bubble tail shape, floating glass tab bar with Lottie icons and spring selector
           files: |
             Xcluice.apk
       - name: Collect errors

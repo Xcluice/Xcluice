@@ -658,8 +658,7 @@ private fun BubbleRow(
         Column(horizontalAlignment = if (isMe) Alignment.End else Alignment.Start) {
             Box(Modifier.widthIn(max = maxW)) {
                 val mediaOnly = m.isImage && m.imageCaption.isBlank() && m.replyTo == null
-                val shape = if (mediaOnly) RoundedCornerShape(18.dp)
-                else RoundedCornerShape(18.dp, 18.dp, if (isMe) 4.dp else 18.dp, if (isMe) 18.dp else 4.dp)
+                val shape: androidx.compose.ui.graphics.Shape = if (mediaOnly) RoundedCornerShape(17.dp) else TgBubbleShape(isMe)
                 Box(
                     Modifier
                         .clip(shape)
@@ -672,6 +671,7 @@ private fun BubbleRow(
                         )
                         .drawBehind { drawRect(flash) }
                         .alpha05(m.temp && !m.isImage)
+                        .padding(start = if (!mediaOnly && !isMe) 8.dp else 0.dp, end = if (!mediaOnly && isMe) 8.dp else 0.dp)
                         .padding(when { m.isImage -> PaddingValues(0.dp); m.isAudio -> PaddingForAudio; else -> PaddingForText })
                 ) {
                     Column {
@@ -714,8 +714,8 @@ private fun BubbleRow(
                             Modifier.align(Alignment.End).padding(top = 1.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            T(fmtClock(m.createdMs), 11.sp, color = if (isMe) Color(0xB3FFFFFF) else TgTime)
-                            if (isMe) T(if (m.temp) "\u25CB" else "\u2713", 11.sp, FontWeight.Bold, Color(0xB3FFFFFF))
+                            T(fmtClock(m.createdMs), 11.sp, color = if (isMe) TgOutTime else TgTime)
+                            if (isMe) T(if (m.temp) "\u25CB" else "\u2713", 11.sp, FontWeight.Bold, Color(0xE1C9F0FF))
                         }
                     }
                 }
