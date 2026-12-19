@@ -246,7 +246,7 @@ class TgChatMessageCell(ctx: Context) : LinearLayout(ctx) {
             textOverlay.visibility = View.VISIBLE
             bubbleContent.setPadding(tailPadL, TgTheme.dp(7f), tailPadR, TgTheme.dp(6f))
             val playing = playingAudioId == msg.id
-            voiceBtn.background = TgTheme.createCircleDrawable(if (isOut) 0xFF64B5EF.toInt() else TgTheme.chatMessagePanelSend)
+            voiceBtn.background = TgTheme.createCircleDrawable(if (isOut) 0xFFF06BA5.toInt() else TgTheme.chatMessagePanelSend)
             voiceBtn.setImageResource(if (playing) R.drawable.msg_round_pause_m else R.drawable.msg_round_play_m)
             voiceBtn.colorFilter = PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
             voiceBtn.setOnClickListener { listener.onToggleAudio(msg) }
