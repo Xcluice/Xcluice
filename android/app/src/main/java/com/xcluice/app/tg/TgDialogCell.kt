@@ -49,15 +49,15 @@ class TgDialogCell(ctx: Context) : View(ctx) {
     private var loadedAvatarUrl: String? = null
 
     private val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = TgTheme.dpf(16.5f)
+        textSize = TgTheme.dpf(17f)
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
     private val messagePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = TgTheme.dpf(15f)
+        textSize = TgTheme.dpf(16f)
         typeface = Typeface.DEFAULT
     }
     private val prefixPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = TgTheme.dpf(15f)
+        textSize = TgTheme.dpf(16f)
         typeface = Typeface.DEFAULT
     }
     private val timePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -120,7 +120,7 @@ class TgDialogCell(ctx: Context) : View(ctx) {
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), TgTheme.dp(72f))
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), TgTheme.dp(86f))
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -229,17 +229,21 @@ class TgDialogCell(ctx: Context) : View(ctx) {
             row2Right = bl - TgTheme.dpf(8f)
         }
 
-        var msgX = textLeft
-        val msgY = TgTheme.dpf(54f)
+        val maxMsgW = maxOf(1f, row2Right - textLeft).toInt()
+        val previewStr = if (m.isTyping) "typing..." else m.preview.replace('\n', ' ')
+        val sb = android.text.SpannableStringBuilder()
         if (!m.isTyping && m.isFromMe && m.preview.isNotEmpty()) {
-            val prefix = "You: "
-            canvas.drawText(prefix, msgX, msgY, prefixPaint)
-            msgX += prefixPaint.measureText(prefix)
+            sb.append("You: ")
+            sb.setSpan(android.text.style.ForegroundColorSpan(TgTheme.windowBackgroundWhiteBlueText), 0, sb.length, 0)
         }
-        val maxMsgW = maxOf(0f, row2Right - msgX)
-        val previewStr = if (m.isTyping) "typing..." else m.preview
-        val ellMsg = TextUtils.ellipsize(previewStr, messagePaint, maxMsgW, TextUtils.TruncateAt.END).toString()
-        canvas.drawText(ellMsg, msgX, msgY, messagePaint)
+        sb.append(previewStr)
+        val layout = android.text.StaticLayout.Builder.obtain(sb, 0, sb.length, messagePaint, maxMsgW)
+            .setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END)
+            .setLineSpacing(0f, 1f).build()
+        canvas.save()
+        canvas.translate(textLeft, TgTheme.dpf(37f))
+        layout.draw(canvas)
+        canvas.restore()
 
         if (m.useDivider) {
             canvas.drawLine(textLeft, h - dividerPaint.strokeWidth, w, h - dividerPaint.strokeWidth, dividerPaint)

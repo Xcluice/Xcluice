@@ -139,35 +139,11 @@ private fun ProfileBody(who: Who, own: Boolean, onClose: (() -> Unit)?) {
     val fc = App.counts[id]
 
     Column(Modifier.fillMaxSize().background(TgBgGray).blockTouches()) {
-        Row(
-            Modifier.fillMaxWidth().background(TgBar).statusBarsPadding().height(54.dp)
-                .padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (onClose != null) {
-                Box(Modifier.size(42.dp).pressable(true, 0.86f) { onClose() }.clip(CircleShape), contentAlignment = Alignment.Center) {
-                    Glyph(G.BACK, 22.dp, TgText, sw = 2.2f)
-                }
-                Spacer(Modifier.width(6.dp))
-                T("Profile", 19.sp, FontWeight.SemiBold, TgText, modifier = Modifier.weight(1f))
-            } else {
-                Spacer(Modifier.width(10.dp))
-                T("Settings", 20.sp, FontWeight.SemiBold, TgText, modifier = Modifier.weight(1f))
+        if (onClose != null) {
+            Box(Modifier.statusBarsPadding().padding(start = 10.dp, top = 8.dp).size(42.dp).pressable(true, 0.86f) { onClose() }.clip(CircleShape).background(Color(0xFF1E1E1F)), contentAlignment = Alignment.Center) {
+                Glyph(G.BACK, 22.dp, TgText, sw = 2.2f)
             }
-            if (own) {
-                Box(Modifier.size(42.dp).pressable(true, 0.86f) { App.editingProfile = true }.clip(CircleShape), contentAlignment = Alignment.Center) {
-                    Glyph(G.EDIT, 20.dp, TgText, sw = 2.0f)
-                }
-            }
-            if (id.isNotBlank()) {
-                Box(Modifier.size(42.dp).pressable(true, 0.86f) {
-                    val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, "https://xcluice.vercel.app/#profile-$id") }
-                    ctx.startActivity(Intent.createChooser(i, "Share profile").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                }.clip(CircleShape), contentAlignment = Alignment.Center) {
-                    Glyph(G.SHARE, 20.dp, TgText, sw = 2.0f)
-                }
-            }
-        }
+        } else Spacer(Modifier.statusBarsPadding().height(20.dp))
 
         LazyVerticalGrid(
             GridCells.Fixed(3),
@@ -178,19 +154,19 @@ private fun ProfileBody(who: Who, own: Boolean, onClose: (() -> Unit)?) {
         ) {
             item(span = { GridItemSpan(3) }) {
                 Column(
-                    Modifier.fillMaxWidth().background(TgBg).padding(top = 18.dp, bottom = 16.dp),
+                    Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(Modifier.pressable(true, 0.94f) {
                         if (hasStory) App.openStories(listOf(id), 0, 0) else if (own) pickPhoto.launch("image/*")
                     }, contentAlignment = Alignment.Center) {
-                        StoryRing(if (isBlockedEither) null else id.ifBlank { null }, 104.dp) {
-                            Avatar(photo, email.ifBlank { name }, if (hasStory) 94.dp else 100.dp)
+                        StoryRing(if (isBlockedEither) null else id.ifBlank { null }, 90.dp) {
+                            Avatar(photo, email.ifBlank { name }, if (hasStory) 80.dp else 86.dp)
                         }
                     }
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        T(name, 22.sp, FontWeight.SemiBold, TgText, maxLines = 1)
+                        T(name, 24.sp, FontWeight.Medium, Color(0xFFF1F1F1), maxLines = 1)
                         if (verified) Tick(18.dp)
                     }
                     Spacer(Modifier.height(2.dp))
@@ -200,13 +176,13 @@ private fun ProfileBody(who: Who, own: Boolean, onClose: (() -> Unit)?) {
                             activeNow -> "online"
                             else -> "last seen recently"
                         },
-                        14.sp,
-                        color = if (own || activeNow) TgOnline else TgSub
+                        15.sp, FontWeight.Bold,
+                        if (own || activeNow) TgOnline else TgSub
                     )
                     Spacer(Modifier.height(16.dp))
 
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(top = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (own) {
@@ -258,32 +234,30 @@ private fun ProfileBody(who: Who, own: Boolean, onClose: (() -> Unit)?) {
             }
 
             item(span = { GridItemSpan(3) }) {
-                Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(TgBg)) {
-                    T("Info", 14.sp, FontWeight.SemiBold, TgBlueHeader, Modifier.padding(start = 18.dp, top = 14.dp, bottom = 4.dp))
-                    TgInfoRow("@$username", "Username", divider = true)
+                Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF1C1C1D)).padding(vertical = 6.dp)) {
+                    TgInfoRow("@$username", "Username")
                     if (pr.bio.isNotBlank()) {
                         Column(
                             Modifier.fillMaxWidth()
-                                .drawBehind { drawLine(TgDivider, Offset(18.dp.toPx(), size.height), Offset(size.width, size.height), 0.75.dp.toPx()) }
                                 .padding(horizontal = 18.dp, vertical = 11.dp)
                         ) {
-                            LinkText(pr.bio, 15.5f.sp, TgText, lineHeight = 21.sp, linkColor = TgBlueText)
+                            LinkText(pr.bio, 17.sp, TgText, lineHeight = 21.sp, linkColor = TgBlueText)
                             Spacer(Modifier.height(2.dp))
-                            T("Bio", 13.sp, color = TgSub)
+                            T("Bio", 15.sp, FontWeight.Bold, TgSub)
                         }
                     }
                     if (pr.website.isNotBlank()) {
                         TgInfoRow(
                             hostOf(pr.website), "Website",
-                            valueColor = TgBlueText, divider = true,
+                            valueColor = TgBlueText,
                             onClick = { openUrl(ctx, pr.website) }
                         )
                     }
                     if (role.isNotBlank() && !role.equals("user", true) && !role.equals("member", true)) {
-                        TgInfoRow(role.replaceFirstChar { it.uppercase() }, "Role", valueColor = TgBlueText, divider = true)
+                        TgInfoRow(role.replaceFirstChar { it.uppercase() }, "Role", valueColor = TgBlueText)
                     }
                     if (joined != null) {
-                        TgInfoRow(joined, "Joined", divider = true)
+                        TgInfoRow(joined, "Joined")
                     }
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp),
@@ -298,7 +272,7 @@ private fun ProfileBody(who: Who, own: Boolean, onClose: (() -> Unit)?) {
 
             if (own) {
                 item(span = { GridItemSpan(3) }) {
-                    Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(TgBg)) {
+                    Column(Modifier.fillMaxWidth().padding(top = 8.dp, start = 8.dp, end = 8.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF1C1C1D))) {
                         Row(
                             Modifier.fillMaxWidth()
                                 .pressable(true, 0.985f) { App.ask("Log out of Xcluice?", "Log Out", true) { App.signOut() } }
@@ -314,8 +288,10 @@ private fun ProfileBody(who: Who, own: Boolean, onClose: (() -> Unit)?) {
             }
 
             item(span = { GridItemSpan(3) }) {
-                Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(TgBg)) {
-                    T("Posts", 14.sp, FontWeight.SemiBold, TgBlueHeader, Modifier.padding(start = 18.dp, top = 14.dp, bottom = 10.dp))
+                Box(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.clip(CircleShape).background(Color(0xFF1C1C1D)).padding(5.dp)) {
+                        Box(Modifier.clip(CircleShape).background(TgBlue.copy(alpha = 0.22f)).padding(horizontal = 24.dp, vertical = 9.dp)) { T("Posts", 18.sp, FontWeight.Medium, TgBlue) }
+                    }
                 }
             }
 
@@ -325,7 +301,7 @@ private fun ProfileBody(who: Who, own: Boolean, onClose: (() -> Unit)?) {
                 }
             } else if (list.isEmpty()) {
                 item(span = { GridItemSpan(3) }) {
-                    Box(Modifier.fillMaxWidth().background(TgBg).padding(28.dp), contentAlignment = Alignment.Center) { T("No posts yet", 14.5f.sp, color = TgSub) }
+                    Box(Modifier.fillMaxWidth().background(TgBg).padding(28.dp), contentAlignment = Alignment.Center) { T("No posts yet...", 20.sp, FontWeight.Medium, TgText) }
                 }
             } else {
                 gridItems(list, key = { _, p -> p.id }) { _, p -> GridPost(p) }
@@ -337,15 +313,15 @@ private fun ProfileBody(who: Who, own: Boolean, onClose: (() -> Unit)?) {
 @Composable
 private fun TgProfileTile(g: G, label: String, modifier: Modifier = Modifier, active: Boolean = false, tint: Color = TgBlueText, onClick: () -> Unit) {
     Column(
-        modifier.clip(RoundedCornerShape(12.dp))
-            .background(if (active) TgBlue.copy(alpha = 0.22f) else TgIn)
-            .pressable(true, 0.93f, onClick)
-            .padding(vertical = 10.dp, horizontal = 4.dp),
+        modifier.clip(RoundedCornerShape(20.dp))
+            .background(if (active) TgBlue.copy(alpha = 0.22f) else Color(0xFF1C1C1D))
+            .pressable(true, 0.95f, onClick)
+            .padding(vertical = 13.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Glyph(g, 20.dp, if (active) TgBlue else tint, sw = 2.0f)
-        T(label, 12.sp, FontWeight.Medium, if (active) TgBlue else tint, maxLines = 1)
+        Glyph(g, 22.dp, if (active) TgBlue else if (tint == TgRed) tint else Color.White, sw = 2.0f)
+        T(label, 14.sp, FontWeight.Medium, if (active) TgBlue else if (tint == TgRed) tint else Color.White, maxLines = 1)
     }
 }
 
@@ -361,17 +337,17 @@ private fun TgInfoRow(value: String, label: String, valueColor: Color = TgText, 
             )
             .padding(horizontal = 18.dp, vertical = 11.dp)
     ) {
-        T(value, 16.sp, FontWeight.Normal, valueColor, maxLines = 1)
+        T(value, 17.sp, FontWeight.Medium, valueColor, maxLines = 1)
         Spacer(Modifier.height(2.dp))
-        T(label, 13.sp, color = TgSub, maxLines = 1)
+        T(label, 15.sp, FontWeight.Bold, TgSub, maxLines = 1)
     }
 }
 
 @Composable
 private fun TgStatItem(n: String, label: String) {
     Column {
-        T(n, 17.sp, FontWeight.SemiBold, TgText)
-        T(label, 12.5f.sp, color = TgSub)
+        T(n, 18.sp, FontWeight.Medium, TgText)
+        T(label, 14.sp, FontWeight.Bold, TgSub)
     }
 }
 

@@ -38,6 +38,7 @@ jobs:
           tag_name: android-build-${{ github.run_number }}
           name: Xcluice app build ${{ github.run_number }}
           body: |
+            - Chat list: search pill + 2-line rows; profile: action cards, info card, Posts pill (reference layout)
             - Pink accent theme to match the reference screenshots
             - Full 1:1 Telegram Night theme port across every screen (from DrKLO/Telegram night.attheme)
             - Telegram DialogsActivity & DialogCell: inline ActionBar search, unread counters, vector sent checkmarks, green-blue story rings, compose FAB

@@ -158,7 +158,7 @@ fun ChatListScreen() {
                     isVerified = App.isVerified(u.uid, u.email),
                     hasStory = hasStory,
                     hasUnseenStory = unseenStory,
-                    useDivider = idx < sorted.lastIndex
+                    useDivider = false
                 )
                 model to u
             }

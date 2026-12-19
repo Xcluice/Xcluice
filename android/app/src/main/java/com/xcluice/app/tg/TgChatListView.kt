@@ -8,7 +8,10 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.Editable
 import android.text.TextUtils
+import android.text.TextWatcher
+import android.widget.EditText
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -119,17 +122,35 @@ class TgChatListView(ctx: Context) : FrameLayout(ctx) {
         private set
 
     private var searchQuery = ""
+    private val searchWrap = FrameLayout(ctx)
+    private val searchIcon = ImageView(ctx).apply { setImageResource(R.drawable.msg_search) }
+    private val searchEdit = EditText(ctx).apply {
+        hint = "Search Chats"
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        maxLines = 1; isSingleLine = true
+        setPadding(TgTheme.dp(54f), 0, TgTheme.dp(16f), 0)
+        imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+    }
     private var allItems: List<Pair<TgDialogCell.Model, ChatUser>> = emptyList()
     private val adapter = DialogAdapter()
 
     init {
         actionBar.setTitle("Xcluice")
         actionBar.setLeftMenu { openDrawer() }
-        actionBar.enableSearch { q ->
-            searchQuery = q
-            applyFilter()
-        }
         mainCol.addView(actionBar, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+        // permanent rounded search pill under the title (Telegram "Search Chats")
+        searchWrap.addView(searchEdit, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, TgTheme.dp(46f)).apply { gravity = Gravity.CENTER_VERTICAL })
+        searchWrap.addView(searchIcon, FrameLayout.LayoutParams(TgTheme.dp(22f), TgTheme.dp(22f), Gravity.CENTER_VERTICAL or Gravity.START).apply { marginStart = TgTheme.dp(16f) })
+        searchEdit.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) { searchQuery = s?.toString() ?: ""; applyFilter() }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        mainCol.addView(searchWrap, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, TgTheme.dp(56f)).apply {
+            marginStart = TgTheme.dp(10f); marginEnd = TgTheme.dp(10f)
+        })
 
         storyScroll.addView(storyRow, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         mainCol.addView(storyScroll, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
@@ -152,7 +173,7 @@ class TgChatListView(ctx: Context) : FrameLayout(ctx) {
         fab.setOnClickListener { callbacks?.onNewChat() }
         addView(fab, LayoutParams(TgTheme.dp(56f), TgTheme.dp(56f), Gravity.BOTTOM or Gravity.END).apply {
             marginEnd = TgTheme.dp(16f)
-            bottomMargin = TgTheme.dp(86f)
+            bottomMargin = TgTheme.dp(88f)
         })
 
         drawerScrim.setOnClickListener { closeDrawer() }
@@ -289,6 +310,11 @@ class TgChatListView(ctx: Context) : FrameLayout(ctx) {
     fun applyTheme() {
         setBackgroundColor(TgTheme.windowBackgroundWhite)
         actionBar.applyTheme()
+        actionBar.setBackgroundColor(TgTheme.windowBackgroundWhite)
+        searchEdit.background = GradientDrawable().apply { cornerRadius = TgTheme.dpf(23f); setColor(0xFF262628.toInt()) }
+        searchEdit.setTextColor(Color.WHITE)
+        searchEdit.setHintTextColor(TgTheme.chatsMessage)
+        searchIcon.colorFilter = PorterDuffColorFilter(0xFF8B8D8F.toInt(), PorterDuff.Mode.SRC_IN)
         storyScroll.setBackgroundColor(TgTheme.windowBackgroundWhite)
         storyDivider.setBackgroundColor(TgTheme.divider)
         emptyTitle.setTextColor(TgTheme.chatsName)
