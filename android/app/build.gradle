@@ -17,6 +17,7 @@ android {
         targetSdk 34
         versionCode bn
         versionName "1.0.${bn}"
+        resourceConfigurations += ['en']
     }
 
     signingConfigs {
@@ -54,7 +55,13 @@ android {
                 '/META-INF/DEPENDENCIES',
                 '/META-INF/LICENSE*',
                 '/META-INF/NOTICE*',
-                'DebugProbesKt.bin'
+                'DebugProbesKt.bin',
+                '/META-INF/versions/**',
+                '/META-INF/*.version',
+                '/META-INF/proguard/**',
+                '/kotlin/**',
+                '/**/*.kotlin_builtins',
+                '/**/*.kotlin_metadata'
             ]
         }
     }
