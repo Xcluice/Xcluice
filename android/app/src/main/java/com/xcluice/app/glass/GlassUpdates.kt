@@ -125,7 +125,10 @@ fun GlassUpdateGate() {
                         Spacer(Modifier.height(16.dp))
                         GlassProgressBar(p)
                         Spacer(Modifier.height(6.dp))
-                        GlassText("Downloading… ${(p * 100).toInt()}%", 12.5.sp, FontWeight.Medium, GlassColors.blueInk)
+                        GlassText(
+                            Updater.status.ifBlank { "Downloading… ${(p * 100).toInt()}%" },
+                            12.5.sp, FontWeight.Medium, GlassColors.blueInk
+                        )
                     }
 
                     if (!err.isNullOrBlank()) {

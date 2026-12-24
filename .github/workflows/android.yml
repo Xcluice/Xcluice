@@ -25,24 +25,62 @@ jobs:
         run: |
           set -o pipefail
           gradle assembleRelease --no-daemon --stacktrace -PbuildNum=${{ github.run_number }} 2>&1 | tee build.log
-      - name: Verify release APK
+      - name: Normalize DEX, align, sign & verify APK
         run: |
           set -e
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          cp android/app/build/outputs/apk/release/app-release.apk Xcluice.apk
+          RAW=android/app/build/outputs/apk/release/app-release.apk
+          python3 android/tools/store_dex.py "$RAW" "$RUNNER_TEMP/stored.apk"
+          $BT/zipalign -f -p 4 "$RUNNER_TEMP/stored.apk" "$RUNNER_TEMP/aligned.apk"
+          $BT/apksigner sign \
+            --ks android/app/release.jks \
+            --ks-key-alias key \
+            --ks-pass pass:xcluice2026 \
+            --key-pass pass:xcluice2026 \
+            --out Xcluice.apk \
+            "$RUNNER_TEMP/aligned.apk"
           $BT/apksigner verify Xcluice.apk
           ls -lh Xcluice.apk
+      - name: Build XPT1 delta patches (KB-sized updates)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CUR_BUILD: ${{ github.run_number }}
+        run: |
+          set -e
+          python3 -m venv "$RUNNER_TEMP/patch-venv"
+          "$RUNNER_TEMP/patch-venv/bin/pip" install -q bsdiff4
+          PY="$RUNNER_TEMP/patch-venv/bin/python"
+          mkdir -p "$RUNNER_TEMP/prev"
+          echo "[]" > "$RUNNER_TEMP/entries.json"
+          TAGS=$(gh release list -R "${{ github.repository }}" --limit 15 --json tagName --jq '.[] | select(.tagName | startswith("android-build-")) | .tagName' | head -n 3)
+          for TAG in $TAGS; do
+            PREV_NUM=${TAG#android-build-}
+            [ "$PREV_NUM" = "$CUR_BUILD" ] && continue
+            DEST="$RUNNER_TEMP/prev/${TAG}.apk"
+            if gh release download "$TAG" -R "${{ github.repository }}" --pattern "Xcluice.apk" --output "$DEST" 2>/dev/null; then
+              PFILE="patch-from-${PREV_NUM}.xpt1"
+              if "$PY" android/tools/make_patch.py "$DEST" Xcluice.apk "$PFILE"; then
+                "$PY" android/tools/build_patch_manifest.py add "$DEST" "$PFILE" "$PREV_NUM" "$RUNNER_TEMP/entries.json"
+              fi
+            fi
+          done
+          "$PY" android/tools/build_patch_manifest.py write "$CUR_BUILD" Xcluice.apk "$RUNNER_TEMP/entries.json" patch-manifest.json
+          ls -lh Xcluice.apk patch-manifest.json patch-from-*.xpt1 2>/dev/null || true
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-build-${{ github.run_number }}
           name: Xcluice app build ${{ github.run_number }}
+          fail_on_unmatched_files: false
           body: |
-            - Editorial frosted glass redesign matching reference: warm cream-to-mist canvas, serif titles, uppercase kickers, and Sky Blue / Emerald Green / Warm Coral accents
-            - Feed summary stats card, colored dot post cards with pastel badges & solid pill action buttons, + New Post sky pill, and soft blue active capsule nav
-            - Complete Android Back button navigation across the whole app (dialogs, lightbox, photo preview, sheets, menus, selection, recording, replies, threads, viewers, profile overlay, search, and tab history)
+            - KB-sized XPT1 binary delta updates wired into in-app Updater (normalized uncompressed DEX + zipalign + apksigner + make_patch.py + patch-manifest.json, full APK fallback)
+            - Interactive Blocked Users sheet with one-tap Unblock
+            - Removed fake blue double-ticks (shows honest clock for pending, single check for sent)
+            - Editorial cream-pastel frosted glass UI with full Android Back navigation
           files: |
             Xcluice.apk
+            patch-manifest.json
+            patch-from-*.xpt1
       - name: Collect errors
         if: failure()
         run: |

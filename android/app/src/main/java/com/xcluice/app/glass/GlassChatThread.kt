@@ -895,8 +895,8 @@ private fun GlassMessageBubble(
                     GlassText(time, 10.sp, FontWeight.Normal, subFg)
                     if (mine) {
                         GlassIcon(
-                            if (msg.temp) Icons.Rounded.Schedule else Icons.Rounded.DoneAll,
-                            if (msg.temp) subFg else GlassColors.accent,
+                            if (msg.temp) Icons.Rounded.Schedule else Icons.Rounded.Check,
+                            subFg,
                             13.dp
                         )
                     }

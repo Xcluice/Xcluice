@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -29,11 +31,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -98,11 +101,19 @@ private fun GlassChatListScreen() {
     val me = App.user?.id ?: return
     val tick = App.tick
     var query by remember { mutableStateOf("") }
+    var showBlockedSheet by remember { mutableStateOf(false) }
 
     val noOverlayAbove = App.profile == null && App.viewing == null && !App.composing &&
         !App.editingProfile && App.storyQueue == null && App.storyDraft == null && App.confirm == null
 
-    BackHandler(enabled = App.tab == 1 && App.thread == null && noOverlayAbove && query.isNotEmpty()) {
+    LaunchedEffect(App.blocked.size) {
+        if (App.blocked.isEmpty()) showBlockedSheet = false
+    }
+
+    BackHandler(enabled = App.tab == 1 && App.thread == null && noOverlayAbove && showBlockedSheet) {
+        showBlockedSheet = false
+    }
+    BackHandler(enabled = App.tab == 1 && App.thread == null && noOverlayAbove && !showBlockedSheet && query.isNotEmpty()) {
         query = ""
     }
 
@@ -121,6 +132,7 @@ private fun GlassChatListScreen() {
 
     val onlineUsers = remember(visibleUsers, tick) { visibleUsers.filter { isOnline(it.lastActive) } }
 
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(
         contentPadding = PaddingValues(top = 14.dp, bottom = 108.dp, start = 16.dp, end = 16.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
@@ -140,7 +152,8 @@ private fun GlassChatListScreen() {
                     if (App.blocked.isNotEmpty()) {
                         GlassPill(
                             tint = GlassColors.dangerSoft,
-                            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp)
+                            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp),
+                            onClick = { showBlockedSheet = true }
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 GlassIcon(Icons.Rounded.Block, GlassColors.danger, 13.dp)
@@ -228,6 +241,94 @@ private fun GlassChatListScreen() {
             }
         }
     }
+
+    if (showBlockedSheet) {
+        GlassBlockedUsersSheet(onDismiss = { showBlockedSheet = false })
+    }
+    }
+}
+
+@Composable
+private fun GlassBlockedUsersSheet(onDismiss: () -> Unit) {
+    val list = remember(App.blocked, App.chatUsers, App.profiles) {
+        App.blocked.sorted().map { uid ->
+            val cu = App.chatUsers.firstOrNull { it.uid == uid }
+            val pr = App.profiles.firstOrNull { it.id == uid }
+            val name = cu?.name?.takeIf { it.isNotBlank() }
+                ?: pr?.name?.takeIf { it.isNotBlank() }
+                ?: pr?.username?.takeIf { it.isNotBlank() }
+                ?: "Blocked user"
+            val email = cu?.email?.takeIf { it.isNotBlank() } ?: pr?.email ?: uid
+            val photo = cu?.photo ?: pr?.photo
+            Triple(uid, name, email to photo)
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(GlassColors.scrim)
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        GlassCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp)
+                .padding(horizontal = 14.dp, vertical = 96.dp)
+                .navigationBarsPadding()
+                .clickable(enabled = false) {},
+            corner = 26.dp,
+            strong = true,
+            elevation = 14.dp,
+            contentPadding = PaddingValues(18.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        GlassKicker("Privacy")
+                        GlassText("Blocked Users", 20.sp, FontWeight.Bold, GlassColors.text, serif = true)
+                    }
+                    GlassCircleButton(Icons.Rounded.Close, size = 34.dp, iconSize = 17.dp, onClick = onDismiss)
+                }
+                if (list.isEmpty()) {
+                    GlassText("No blocked users.", 13.5.sp, FontWeight.Normal, GlassColors.textSub, serif = true)
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(list, key = { it.first }) { (uid, name, meta) ->
+                            val (email, photo) = meta
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(CircleShape)
+                                    .background(GlassColors.surfaceSubtle)
+                                    .padding(start = 6.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                GlassAvatar(url = photo, fallbackKey = email, size = 40.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    GlassText(name, 14.5.sp, FontWeight.SemiBold, GlassColors.text, maxLines = 1, serif = true)
+                                    if (email != uid) {
+                                        GlassText(email, 11.5.sp, FontWeight.Normal, GlassColors.textMuted, maxLines = 1)
+                                    }
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                GlassPill(
+                                    tint = GlassColors.blueSoft,
+                                    borderColor = GlassColors.accentBorder,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    onClick = { App.unblockContact(uid, name) }
+                                ) {
+                                    GlassText("Unblock", 12.sp, FontWeight.SemiBold, GlassColors.blueInk)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -275,7 +376,7 @@ private fun GlassConversationCard(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (isSentByMe && !isTyping) {
-                        GlassIcon(Icons.Rounded.DoneAll, GlassColors.blue.copy(0.8f), 14.dp)
+                        GlassIcon(Icons.Rounded.Check, GlassColors.textMuted, 14.dp)
                         Spacer(Modifier.width(4.dp))
                     }
                     GlassText(
