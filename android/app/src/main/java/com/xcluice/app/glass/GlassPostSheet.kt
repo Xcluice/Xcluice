@@ -27,10 +27,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -51,7 +49,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -108,7 +105,7 @@ fun GlassPostSheet() {
             GlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 720.dp)
+                    .heightIn(max = 700.dp)
                     .imePadding()
                     .navigationBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -117,9 +114,9 @@ fun GlassPostSheet() {
                         enter = slideInVertically { it / 2 },
                         exit = slideOutVertically { it / 2 }
                     ),
-                corner = 32.dp,
+                corner = 28.dp,
                 strong = true,
-                elevation = 28.dp,
+                elevation = 16.dp,
                 contentPadding = PaddingValues(20.dp)
             ) {
                 Column(
@@ -129,41 +126,27 @@ fun GlassPostSheet() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         GlassText(
                             if (editing != null) "Edit Post" else "Create Post",
-                            20.sp, FontWeight.Bold, GlassColors.text,
+                            19.sp, FontWeight.SemiBold, GlassColors.text,
                             modifier = Modifier.weight(1f)
                         )
                         GlassCircleButton(
                             icon = Icons.Rounded.Close,
-                            size = 36.dp,
-                            iconSize = 18.dp,
+                            size = 34.dp,
+                            iconSize = 17.dp,
+                            tint = GlassColors.textSub,
                             onClick = { close() }
                         )
                     }
 
-                    GlassInput(
-                        value = title,
-                        onValueChange = { title = it },
-                        placeholder = "Title",
-                        leading = Icons.Rounded.Title
-                    )
+                    GlassInput(title, { title = it }, "Title", leading = Icons.Rounded.Title)
 
                     GlassInput(
-                        value = desc,
-                        onValueChange = { desc = it },
-                        placeholder = "Description or subject…",
-                        singleLine = false,
-                        maxLines = 4,
-                        minHeight = 90.dp
+                        desc, { desc = it }, "Description or subject…",
+                        singleLine = false, maxLines = 4, minHeight = 88.dp
                     )
 
-                    GlassInput(
-                        value = linkText,
-                        onValueChange = { linkText = it },
-                        placeholder = "External link (optional)",
-                        leading = Icons.Rounded.Link
-                    )
+                    GlassInput(linkText, { linkText = it }, "External link (optional)", leading = Icons.Rounded.Link)
 
-                    // File attachment (new posts only)
                     if (editing == null) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -171,12 +154,13 @@ fun GlassPostSheet() {
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             GlassPill(
-                                modifier = Modifier.height(42.dp),
-                                tint = if (fileUri != null) GlassColors.accentCyan.copy(0.24f) else null,
+                                modifier = Modifier.height(40.dp),
+                                tint = if (fileUri != null) GlassColors.accentSoft else null,
+                                borderColor = if (fileUri != null) GlassColors.accentBorder else null,
                                 onClick = { pickFile.launch("*/*") }
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    GlassIcon(Icons.Rounded.AttachFile, GlassColors.accentCyan, 17.dp)
+                                    GlassIcon(Icons.Rounded.AttachFile, GlassColors.accent, 16.dp)
                                     Spacer(Modifier.width(6.dp))
                                     GlassText(
                                         fileUri?.let { Posting.nameOf(it).ifBlank { "File selected" } } ?: "Attach file",
@@ -187,23 +171,23 @@ fun GlassPostSheet() {
                             if (fileUri != null) {
                                 GlassCircleButton(
                                     icon = Icons.Rounded.Close,
-                                    size = 34.dp,
-                                    iconSize = 16.dp,
+                                    size = 32.dp,
+                                    iconSize = 15.dp,
+                                    tint = GlassColors.textSub,
                                     onClick = { fileUri = null }
                                 )
                             }
                         }
                     }
 
-                    // Thumbnail options
-                    GlassText("Cover thumbnail (optional)", 12.5.sp, FontWeight.SemiBold, GlassColors.textSub)
+                    GlassText("Cover thumbnail (optional)", 12.5.sp, FontWeight.Medium, GlassColors.textSub)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         GlassPill(
                             modifier = Modifier.height(38.dp),
                             onClick = { pickThumb.launch("image/*") }
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                GlassIcon(Icons.Rounded.Image, GlassColors.accentViolet, 16.dp)
+                                GlassIcon(Icons.Rounded.Image, GlassColors.accent, 15.dp)
                                 Spacer(Modifier.width(6.dp))
                                 GlassText("Pick image", 12.5.sp, FontWeight.Medium, GlassColors.text)
                             }
@@ -213,7 +197,7 @@ fun GlassPostSheet() {
                                 modifier = Modifier.height(38.dp),
                                 onClick = { thumbUri = null; keepThumb = false }
                             ) {
-                                GlassText("Remove cover", 12.sp, FontWeight.Medium, GlassColors.danger)
+                                GlassText("Remove", 12.sp, FontWeight.Medium, GlassColors.danger)
                             }
                         }
                     }
@@ -227,25 +211,25 @@ fun GlassPostSheet() {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(16f / 9f)
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(14.dp))
                         )
                     }
 
                     GlassInput(
-                        value = thumbText,
-                        onValueChange = { thumbText = it; if (it.isNotBlank()) keepThumb = false },
-                        placeholder = "Or auto-generate text cover card",
+                        thumbText,
+                        { thumbText = it; if (it.isNotBlank()) keepThumb = false },
+                        "Or auto-generate text cover card",
                         leading = Icons.Rounded.TextFields
                     )
 
                     GlassInput(
-                        value = thumbLink,
-                        onValueChange = { thumbLink = it },
-                        placeholder = "Or cover image URL (https://…)",
+                        thumbLink,
+                        { thumbLink = it },
+                        "Or cover image URL (https://…)",
                         leading = Icons.Rounded.Image
                     )
 
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(2.dp))
 
                     GlassPrimaryButton(
                         text = if (editing != null) "Save changes" else "Publish post",

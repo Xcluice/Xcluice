@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -25,11 +26,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
@@ -67,6 +68,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.xcluice.app.data.Api
+import com.xcluice.app.data.FileType
 import com.xcluice.app.data.Who
 import com.xcluice.app.data.isImageUrl
 import com.xcluice.app.state.App
@@ -135,8 +137,7 @@ fun GlassPostViewer() {
             }
         }
 
-        Box(Modifier.fillMaxSize().background(Color(0xFF040712))) {
-            // Content body
+        Box(Modifier.fillMaxSize().background(GlassColors.mediaBg)) {
             when {
                 isImg -> {
                     AsyncImage(
@@ -189,7 +190,7 @@ fun GlassPostViewer() {
                                     bitmap = bmp.asImageBitmap(),
                                     contentDescription = null,
                                     contentScale = ContentScale.FillWidth,
-                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                 )
                             }
                         }
@@ -205,9 +206,9 @@ fun GlassPostViewer() {
                             Modifier.align(Alignment.Center),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            GlassSpinner(size = 34.dp, color = GlassColors.accentCyan)
-                            Spacer(Modifier.height(12.dp))
-                            GlassText("Rendering PDF…", 13.5.sp, FontWeight.Medium, Color.White.copy(0.8f))
+                            GlassSpinner(size = 28.dp, color = Color.White)
+                            Spacer(Modifier.height(10.dp))
+                            GlassText("Rendering PDF…", 13.sp, FontWeight.Medium, Color.White.copy(0.8f))
                         }
                     }
                 }
@@ -216,14 +217,14 @@ fun GlassPostViewer() {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             GlassCard(
                                 modifier = Modifier.padding(24.dp).fillMaxWidth(),
-                                corner = 28.dp,
+                                corner = 26.dp,
                                 strong = true,
                                 contentPadding = PaddingValues(24.dp)
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    GlassIcon(Icons.Rounded.InsertDriveFile, GlassColors.accentCyan, 44.dp)
+                                    GlassIcon(Icons.Rounded.InsertDriveFile, GlassColors.accent, 42.dp)
                                     Spacer(Modifier.height(14.dp))
-                                    GlassText(live.title.ifBlank { "Attachment" }, 18.sp, FontWeight.Bold, GlassColors.text, align = TextAlign.Center)
+                                    GlassText(live.title.ifBlank { "Attachment" }, 18.sp, FontWeight.SemiBold, GlassColors.text, align = TextAlign.Center)
                                     if (live.subject.isNotBlank() && live.subject != live.title) {
                                         Spacer(Modifier.height(6.dp))
                                         GlassText(live.subject, 13.5.sp, FontWeight.Normal, GlassColors.textSub, align = TextAlign.Center)
@@ -231,8 +232,8 @@ fun GlassPostViewer() {
                                     Spacer(Modifier.height(20.dp))
                                     if (live.fileUrl.isNotBlank() || live.link != null) {
                                         GlassPrimaryButton(
-                                            text = if (live.type == com.xcluice.app.data.FileType.HTML) "Download file" else "Open externally",
-                                            icon = if (live.type == com.xcluice.app.data.FileType.HTML) Icons.Rounded.Download else Icons.Rounded.OpenInNew,
+                                            text = if (live.type == FileType.HTML) "Download file" else "Open externally",
+                                            icon = if (live.type == FileType.HTML) Icons.Rounded.Download else Icons.Rounded.OpenInNew,
                                             onClick = { openExternal() }
                                         )
                                     }
@@ -243,7 +244,7 @@ fun GlassPostViewer() {
                 }
             }
 
-            // Floating glass top chrome
+            // Floating dark translucent top controls over media
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -253,107 +254,85 @@ fun GlassPostViewer() {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                GlassCircleButton(
-                    icon = Icons.Rounded.ArrowBack,
-                    tint = Color.White,
-                    strong = true,
-                    onClick = { App.viewing = null }
-                )
-                GlassPill(
-                    strong = true,
-                    contentPadding = PaddingValues(start = 5.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
-                    onClick = {
-                        val p = App.profiles.firstOrNull { it.email.equals(live.authorEmail, true) }
-                        App.viewing = null
-                        App.openProfile(Who(live.authorName, live.authorEmail, live.authorPhoto, p?.id))
-                    }
+                MediaCircleButton(Icons.Rounded.ArrowBack) { App.viewing = null }
+                Row(
+                    Modifier
+                        .clip(CircleShape)
+                        .background(GlassColors.mediaChrome)
+                        .border(0.5.dp, GlassColors.mediaBorder, CircleShape)
+                        .clickable {
+                            val p = App.profiles.firstOrNull { it.email.equals(live.authorEmail, true) }
+                            App.viewing = null
+                            App.openProfile(Who(live.authorName, live.authorEmail, live.authorPhoto, p?.id))
+                        }
+                        .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        GlassAvatar(url = live.authorPhoto, fallbackKey = live.authorEmail, size = 30.dp)
-                        Spacer(Modifier.width(8.dp))
-                        GlassText(live.authorName.ifBlank { "Member" }, 13.sp, FontWeight.SemiBold, Color.White, maxLines = 1)
-                    }
+                    GlassAvatar(url = live.authorPhoto, fallbackKey = live.authorEmail, size = 28.dp)
+                    Spacer(Modifier.width(8.dp))
+                    GlassText(live.authorName.ifBlank { "Member" }, 13.sp, FontWeight.Medium, GlassColors.mediaText, maxLines = 1)
                 }
                 Spacer(Modifier.weight(1f))
                 if (live.fileUrl.isNotBlank() || live.link != null) {
-                    GlassCircleButton(
-                        icon = Icons.Rounded.OpenInNew,
-                        tint = Color.White,
-                        size = 38.dp,
-                        iconSize = 18.dp,
-                        strong = true,
-                        onClick = { openExternal() }
-                    )
+                    MediaCircleButton(Icons.Rounded.OpenInNew) { openExternal() }
                 }
                 if (canEdit) {
-                    GlassCircleButton(
+                    MediaCircleButton(
                         icon = Icons.Rounded.PushPin,
-                        tint = if (live.pinned) GlassColors.accentCyan else Color.White,
-                        size = 38.dp,
-                        iconSize = 18.dp,
-                        strong = true,
-                        onClick = { App.togglePin(live) }
-                    )
-                    GlassCircleButton(
-                        icon = Icons.Rounded.Edit,
-                        tint = Color.White,
-                        size = 38.dp,
-                        iconSize = 18.dp,
-                        strong = true,
-                        onClick = { App.viewing = null; App.editing = live; App.composing = true }
-                    )
-                    GlassCircleButton(
+                        tint = if (live.pinned) Color(0xFFE096AB) else GlassColors.mediaText
+                    ) { App.togglePin(live) }
+                    MediaCircleButton(Icons.Rounded.Edit) {
+                        App.viewing = null; App.editing = live; App.composing = true
+                    }
+                    MediaCircleButton(
                         icon = Icons.Rounded.DeleteOutline,
-                        tint = GlassColors.danger,
-                        size = 38.dp,
-                        iconSize = 18.dp,
-                        strong = true,
-                        onClick = {
-                            App.ask("Delete this post?", "Delete", true) { App.deletePost(live) }
-                        }
-                    )
+                        tint = Color(0xFFF299A7)
+                    ) {
+                        App.ask("Delete this post?", "Delete", true) { App.deletePost(live) }
+                    }
                 }
             }
 
             // Bottom metadata glass bar
-            GlassCard(
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(horizontal = 14.dp, vertical = 14.dp)
-                    .fillMaxWidth(),
-                corner = 24.dp,
-                strong = true,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(GlassColors.mediaChrome)
+                    .border(0.5.dp, GlassColors.mediaBorder, RoundedCornerShape(22.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (live.title.isNotBlank()) {
-                        GlassText(live.title, 15.5.sp, FontWeight.Bold, Color.White, maxLines = 2)
+                        GlassText(live.title, 15.sp, FontWeight.SemiBold, GlassColors.mediaText, maxLines = 2)
                     }
                     if (live.subject.isNotBlank() && live.subject != live.title) {
-                        GlassText(live.subject, 13.sp, FontWeight.Normal, Color.White.copy(0.78f), maxLines = 3)
+                        GlassText(live.subject, 13.sp, FontWeight.Normal, GlassColors.mediaText.copy(0.76f), maxLines = 3)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
                             Modifier
-                                .clip(RoundedCornerShape(100.dp))
-                                .background(if (liked) GlassColors.accentPink.copy(0.26f) else Color.White.copy(0.12f))
+                                .clip(CircleShape)
+                                .background(if (liked) Color(0x40E096AB) else Color.White.copy(0.12f))
                                 .clickable { App.toggleLike(live) }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                .padding(horizontal = 11.dp, vertical = 5.5.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             GlassIcon(
                                 if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                if (liked) GlassColors.accentPink else Color.White,
-                                16.dp
+                                if (liked) Color(0xFFE096AB) else GlassColors.mediaText,
+                                15.dp
                             )
                             Spacer(Modifier.width(5.dp))
-                            GlassText(live.likes.toString(), 12.5.sp, FontWeight.SemiBold, Color.White)
+                            GlassText(live.likes.toString(), 12.sp, FontWeight.Medium, GlassColors.mediaText)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            GlassIcon(Icons.Rounded.Visibility, Color.White.copy(0.7f), 15.dp)
+                            GlassIcon(Icons.Rounded.Visibility, GlassColors.mediaText.copy(0.68f), 14.dp)
                             Spacer(Modifier.width(4.dp))
-                            GlassText("${live.taps} views", 12.sp, FontWeight.Medium, Color.White.copy(0.7f))
+                            GlassText("${live.taps} views", 12.sp, FontWeight.Normal, GlassColors.mediaText.copy(0.68f))
                         }
                     }
                 }

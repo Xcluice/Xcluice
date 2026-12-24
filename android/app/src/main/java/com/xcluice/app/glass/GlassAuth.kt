@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +28,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AlternateEmail
-import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
@@ -44,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -80,7 +79,7 @@ fun GlassAuthScreen() {
         }
     }
 
-    GlassBackdrop(intensity = 1.15f) {
+    GlassBackdrop {
         Box(
             Modifier
                 .fillMaxSize()
@@ -91,6 +90,7 @@ fun GlassAuthScreen() {
             GlassCircleButton(
                 icon = if (GlassTheme.dark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 18.dp),
+                tint = GlassColors.textSub,
                 onClick = { GlassTheme.toggle(ctx) }
             )
 
@@ -98,39 +98,34 @@ fun GlassAuthScreen() {
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 22.dp, vertical = 24.dp),
+                    .padding(horizontal = 24.dp, vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                // Brand badge
                 Box(
                     Modifier
-                        .size(72.dp)
-                        .liquidGlass(RoundedCornerShape(24.dp), strong = true, elevation = 16.dp),
+                        .size(62.dp)
+                        .liquidGlass(RoundedCornerShape(20.dp), strong = true, elevation = 4.dp)
+                        .background(GlassColors.accentSoft, RoundedCornerShape(20.dp))
+                        .border(0.5.dp, GlassColors.accentBorder, RoundedCornerShape(20.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    GlassText(
-                        "X",
-                        34.sp,
-                        FontWeight.ExtraBold,
-                        GlassColors.accentCyan
-                    )
+                    GlassText("X", 29.sp, FontWeight.SemiBold, GlassColors.accent)
                 }
                 Spacer(Modifier.height(16.dp))
-                GlassText("Welcome to Xcluice", 26.sp, FontWeight.Bold, GlassColors.text, align = TextAlign.Center)
-                Spacer(Modifier.height(6.dp))
+                GlassText("Welcome to Xcluice", 24.sp, FontWeight.SemiBold, GlassColors.text, align = TextAlign.Center)
+                Spacer(Modifier.height(5.dp))
                 GlassText(
-                    if (mode == 0) "Sign in to catch up on posts, stories & chat."
-                    else "Create your handle in seconds.",
+                    if (mode == 0) "Sign in to continue." else "Create a handle to get started.",
                     14.sp, FontWeight.Normal, GlassColors.textSub, align = TextAlign.Center
                 )
                 Spacer(Modifier.height(26.dp))
 
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    corner = 30.dp,
+                    corner = 26.dp,
                     strong = true,
-                    elevation = 22.dp,
+                    elevation = 6.dp,
                     contentPadding = PaddingValues(20.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -165,7 +160,7 @@ fun GlassAuthScreen() {
                                 GlassIcon(
                                     if (showPass) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                                     GlassColors.textMuted,
-                                    19.dp,
+                                    18.dp,
                                     modifier = Modifier.clickable { showPass = !showPass }.padding(4.dp)
                                 )
                             }
@@ -183,31 +178,26 @@ fun GlassAuthScreen() {
                             )
                         }
 
-                        AnimatedVisibility(
-                            visible = error != null,
-                            enter = fadeIn(),
-                            exit = fadeOut()
-                        ) {
+                        AnimatedVisibility(visible = error != null, enter = fadeIn(), exit = fadeOut()) {
                             Box(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(GlassColors.danger.copy(alpha = 0.16f))
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(GlassColors.dangerSoft)
                                     .padding(horizontal = 12.dp, vertical = 9.dp)
                             ) {
                                 GlassText(error ?: "", 13.sp, FontWeight.Medium, GlassColors.danger)
                             }
                         }
 
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(2.dp))
 
                         GlassPrimaryButton(
                             text = if (mode == 0) "Sign in" else "Create account",
                             onClick = { submit() },
                             loading = busy,
-                            icon = Icons.Rounded.ArrowForward,
                             modifier = Modifier.fillMaxWidth(),
-                            height = 52.dp
+                            height = 48.dp
                         )
                     }
                 }
@@ -215,25 +205,16 @@ fun GlassAuthScreen() {
                 Spacer(Modifier.height(16.dp))
 
                 GlassPill(
-                    modifier = Modifier.height(44.dp),
-                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    modifier = Modifier.height(42.dp),
+                    contentPadding = PaddingValues(horizontal = 18.dp),
                     onClick = { App.continueAsGuest() }
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        GlassIcon(Icons.Rounded.PersonOutline, GlassColors.textSub, 18.dp)
-                        Spacer(Modifier.width(8.dp))
-                        GlassText("Browse as guest", 14.sp, FontWeight.Medium, GlassColors.textSub)
+                        GlassIcon(Icons.Rounded.PersonOutline, GlassColors.textSub, 17.dp)
+                        Spacer(Modifier.width(7.dp))
+                        GlassText("Browse as guest", 13.5.sp, FontWeight.Medium, GlassColors.textSub)
                     }
                 }
-
-                Spacer(Modifier.height(14.dp))
-                Box(
-                    Modifier
-                        .height(3.dp)
-                        .width(42.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Brush.horizontalGradient(listOf(GlassColors.accentCyan.copy(0.5f), GlassColors.orbC.copy(0.5f))))
-                )
             }
         }
     }

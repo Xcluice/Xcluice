@@ -83,7 +83,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -97,7 +96,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
-import androidx.core.view.ContentInfoCompat
 import androidx.core.view.OnReceiveContentListener
 import androidx.core.view.ViewCompat
 import coil.compose.AsyncImage
@@ -121,7 +119,6 @@ fun GlassChatThreadScreen(peer: ChatUser) {
     val listState = rememberLazyListState()
     val density = LocalDensity.current
     val msgs = App.threadMessages()
-    val tick = App.tick
     val typingAt = App.typingFrom[peer.uid] ?: 0L
     val isTyping = typingAt > 0L && System.currentTimeMillis() - typingAt < 5000L
     val online = isOnline(peer.lastActive)
@@ -138,7 +135,6 @@ fun GlassChatThreadScreen(peer: ChatUser) {
     val selectedIds = remember(peer.uid) { mutableStateListOf<Long>() }
     val editRef = remember { mutableStateOf<EditText?>(null) }
 
-    // Voice recorder (44.1 kHz / 64 kbps AAC .m4a, slide >60dp left to cancel, discard <= 512 bytes)
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recordFile by remember { mutableStateOf<File?>(null) }
     var recording by remember { mutableStateOf(false) }
@@ -222,15 +218,11 @@ fun GlassChatThreadScreen(peer: ChatUser) {
         }
     }
 
-    // Keep read state updated & auto-scroll to latest message
     LaunchedEffect(msgs.size, peer.uid) {
         App.markRead(peer.uid)
-        if (msgs.isNotEmpty()) {
-            runCatching { listState.animateScrollToItem(msgs.lastIndex) }
-        }
+        if (msgs.isNotEmpty()) runCatching { listState.animateScrollToItem(msgs.lastIndex) }
     }
 
-    // Handle reply-jump flash scroll
     LaunchedEffect(App.flashId) {
         val target = App.flashId ?: return@LaunchedEffect
         val idx = msgs.indexOfFirst { it.id == target }
@@ -255,7 +247,7 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                 .navigationBarsPadding()
                 .imePadding()
         ) {
-            // Floating glass top bar
+            // Minimal floating frosted header
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -264,23 +256,17 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (selectedIds.isNotEmpty()) {
-                    GlassCircleButton(
-                        icon = Icons.Rounded.Close,
-                        size = 40.dp,
-                        iconSize = 19.dp,
-                        onClick = { selectedIds.clear() }
-                    )
-                    GlassPill(
-                        modifier = Modifier.weight(1f).height(44.dp),
-                        strong = true
-                    ) {
-                        GlassText("${selectedIds.size} selected", 14.5.sp, FontWeight.SemiBold, GlassColors.text)
+                    GlassCircleButton(Icons.Rounded.Close, size = 38.dp, iconSize = 18.dp, tint = GlassColors.textSub) {
+                        selectedIds.clear()
+                    }
+                    GlassPill(modifier = Modifier.weight(1f).height(42.dp), strong = true) {
+                        GlassText("${selectedIds.size} selected", 14.sp, FontWeight.SemiBold, GlassColors.text)
                     }
                     GlassCircleButton(
                         icon = Icons.Rounded.DeleteOutline,
                         tint = GlassColors.danger,
-                        size = 40.dp,
-                        iconSize = 19.dp,
+                        size = 38.dp,
+                        iconSize = 18.dp,
                         onClick = {
                             val targets = msgs.filter { it.id in selectedIds && it.uid == me && it.id > 0 }
                             selectedIds.clear()
@@ -294,19 +280,20 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                 } else {
                     GlassCircleButton(
                         icon = Icons.Rounded.ArrowBack,
-                        size = 40.dp,
-                        iconSize = 20.dp,
+                        size = 38.dp,
+                        iconSize = 19.dp,
                         strong = true,
+                        tint = GlassColors.text,
                         onClick = { App.closeThread() }
                     )
                     GlassPill(
-                        modifier = Modifier.weight(1f).height(50.dp),
+                        modifier = Modifier.weight(1f).height(48.dp),
                         strong = true,
                         contentPadding = PaddingValues(start = 6.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
                         onClick = { App.openProfile(Who(peer.name, peer.email, peer.photo, peer.uid)) }
                     ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            GlassAvatar(url = peer.photo, fallbackKey = peer.email, size = 38.dp, online = online && !cannotSend)
+                            GlassAvatar(url = peer.photo, fallbackKey = peer.email, size = 36.dp, online = online && !cannotSend)
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -324,12 +311,12 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                                         online -> "online"
                                         else -> "tap for profile"
                                     },
-                                    11.5.sp,
-                                    FontWeight.Medium,
+                                    11.sp,
+                                    FontWeight.Normal,
                                     when {
                                         isBlocked || isBlockedBy -> GlassColors.danger
-                                        isTyping -> GlassColors.accentCyan
-                                        online -> GlassColors.mint
+                                        isTyping -> GlassColors.accent
+                                        online -> GlassColors.sage
                                         else -> GlassColors.textMuted
                                     }
                                 )
@@ -338,9 +325,10 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                     }
                     GlassCircleButton(
                         icon = Icons.Rounded.MoreVert,
-                        size = 40.dp,
-                        iconSize = 19.dp,
+                        size = 38.dp,
+                        iconSize = 18.dp,
                         strong = true,
+                        tint = GlassColors.textSub,
                         onClick = { menuOpen = true }
                     )
                 }
@@ -359,7 +347,7 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                     LazyColumn(
                         state = listState,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         items(msgs.size, key = { idx -> msgs[idx].id }) { idx ->
@@ -380,7 +368,6 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                                 reactions = msgReacts.map { it.emoji },
                                 flashed = flashed,
                                 selected = selected,
-                                peerId = peer.uid,
                                 onTap = {
                                     when {
                                         selectedIds.isNotEmpty() -> {
@@ -392,9 +379,7 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                                         !cannotSend -> App.sheetMsg = m
                                     }
                                 },
-                                onLongPress = {
-                                    if (!cannotSend) App.sheetMsg = m
-                                },
+                                onLongPress = { if (!cannotSend) App.sheetMsg = m },
                                 onReplyTap = { m.replyTo?.let { App.flashId = it } },
                                 onReactTap = { emoji -> if (!cannotSend) App.react(m.id, emoji) }
                             )
@@ -409,22 +394,21 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                 if (r != null) {
                     GlassCard(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                        corner = 18.dp,
+                        corner = 16.dp,
                         strong = true,
-                        tint = GlassColors.accentCyan.copy(0.14f),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.width(3.dp).height(28.dp).clip(CircleShape).background(GlassColors.accentCyan))
+                            Box(Modifier.width(2.5.dp).height(26.dp).clip(CircleShape).background(GlassColors.accent))
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
-                                GlassText(if (r.uid == me) "Replying to yourself" else r.name, 11.5.sp, FontWeight.SemiBold, GlassColors.accentCyan)
+                                GlassText(if (r.uid == me) "Replying to yourself" else r.name, 11.5.sp, FontWeight.SemiBold, GlassColors.accent)
                                 GlassText(r.preview, 12.5.sp, FontWeight.Normal, GlassColors.textSub, maxLines = 1)
                             }
                             GlassIcon(
                                 Icons.Rounded.Close,
                                 GlassColors.textMuted,
-                                18.dp,
+                                17.dp,
                                 modifier = Modifier.clickable { App.reply = null }.padding(4.dp)
                             )
                         }
@@ -432,32 +416,31 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                 }
             }
 
-            // Bottom composer bar or blocked notice
+            // Composer or blocked banner
             if (cannotSend) {
                 GlassCard(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                    corner = 24.dp,
+                    corner = 20.dp,
                     strong = true,
-                    tint = GlassColors.danger.copy(0.14f),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
+                    tint = GlassColors.dangerSoft,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
-                        GlassIcon(Icons.Rounded.Block, GlassColors.danger, 18.dp)
+                        GlassIcon(Icons.Rounded.Block, GlassColors.danger, 17.dp)
                         Spacer(Modifier.width(8.dp))
                         GlassText(
-                            if (isBlocked) "You blocked ${peer.name}. Unblock to message." else "You can't reply to this conversation.",
+                            if (isBlocked) "You blocked ${peer.name}." else "You can't reply to this conversation.",
                             13.sp, FontWeight.Medium, GlassColors.textSub
                         )
                         if (isBlocked) {
                             Spacer(Modifier.width(10.dp))
                             GlassPill(onClick = { App.unblockContact(peer.uid, peer.name) }) {
-                                GlassText("Unblock", 12.sp, FontWeight.SemiBold, GlassColors.accentCyan)
+                                GlassText("Unblock", 12.sp, FontWeight.SemiBold, GlassColors.accent)
                             }
                         }
                     }
                 }
             } else {
-                // Floating liquid glass composer
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -467,23 +450,23 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                 ) {
                     if (recording) {
                         GlassCard(
-                            modifier = Modifier.weight(1f).height(50.dp),
-                            corner = 25.dp,
+                            modifier = Modifier.weight(1f).height(46.dp),
+                            corner = 23.dp,
                             strong = true,
-                            tint = GlassColors.danger.copy(0.20f),
-                            contentPadding = PaddingValues(horizontal = 16.dp)
+                            tint = GlassColors.dangerSoft,
+                            contentPadding = PaddingValues(horizontal = 14.dp)
                         ) {
                             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(10.dp).clip(CircleShape).background(GlassColors.danger))
-                                Spacer(Modifier.width(10.dp))
+                                Box(Modifier.size(9.dp).clip(CircleShape).background(GlassColors.danger))
+                                Spacer(Modifier.width(9.dp))
                                 GlassText(
                                     String.format(Locale.US, "%d:%02d", recordSecs / 60, recordSecs % 60),
-                                    14.sp, FontWeight.SemiBold, GlassColors.text
+                                    13.5.sp, FontWeight.SemiBold, GlassColors.text
                                 )
                                 Spacer(Modifier.width(12.dp))
                                 GlassText(
                                     if (dragCancelPx < -cancelThresholdPx) "Release to cancel" else "‹ Slide left to cancel",
-                                    12.5.sp, FontWeight.Medium,
+                                    12.5.sp, FontWeight.Normal,
                                     if (dragCancelPx < -cancelThresholdPx) GlassColors.danger else GlassColors.textSub
                                 )
                             }
@@ -492,15 +475,15 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 50.dp, max = 120.dp)
-                                .liquidGlass(RoundedCornerShape(25.dp), strong = true, elevation = 12.dp)
-                                .padding(start = 6.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                                .heightIn(min = 46.dp, max = 120.dp)
+                                .liquidGlass(RoundedCornerShape(23.dp), strong = true, elevation = 3.dp)
+                                .padding(start = 6.dp, end = 12.dp, top = 3.dp, bottom = 3.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             GlassIcon(
                                 Icons.Rounded.PhotoLibrary,
-                                GlassColors.textSub,
-                                21.dp,
+                                GlassColors.textMuted,
+                                20.dp,
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .clickable { mediaPicker.launch("image/*") }
@@ -515,11 +498,11 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                                         hint = "Message…"
                                         setTextColor(textColor)
                                         setHintTextColor(hintColor)
-                                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
                                         maxLines = 4
                                         gravity = Gravity.CENTER_VERTICAL
                                         imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
-                                        setPadding(4, 10, 4, 10)
+                                        setPadding(4, 9, 4, 9)
                                         addTextChangedListener(object : TextWatcher {
                                             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                                             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {
@@ -531,7 +514,6 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                                             }
                                             override fun afterTextChanged(s: Editable?) {}
                                         })
-                                        // Rich keyboard content insertion (Gboard GIFs / stickers)
                                         ViewCompat.setOnReceiveContentListener(
                                             this,
                                             arrayOf("image/*"),
@@ -564,20 +546,13 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                         }
                     }
 
-                    // Morphing Send <-> Hold-to-record Mic button
                     val hasText = draft.isNotBlank()
-                    val btnScale by animateFloatAsState(if (recording) 1.15f else 1f, BubbleSpring, label = "micS")
+                    val btnScale by animateFloatAsState(if (recording) 1.12f else 1f, BubbleSpring, label = "micS")
                     Box(
                         modifier = Modifier
-                            .size(50.dp)
+                            .size(46.dp)
                             .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(
-                                    if (recording) listOf(GlassColors.danger, Color(0xFFEF4444))
-                                    else listOf(GlassColors.accentCyan, GlassColors.orbB)
-                                )
-                            )
-                            .border(1.dp, Color.White.copy(0.55f), CircleShape)
+                            .background(if (recording) GlassColors.danger else GlassColors.accent)
                             .then(
                                 if (hasText) {
                                     Modifier.clickable { sendCurrentText() }
@@ -606,15 +581,14 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                     ) {
                         GlassIcon(
                             if (hasText) Icons.Rounded.Send else Icons.Rounded.Mic,
-                            Color.White,
-                            (22f * btnScale).dp
+                            if (recording) Color.White else GlassColors.onAccent,
+                            (20f * btnScale).dp
                         )
                     }
                 }
             }
         }
 
-        // Thread options menu (Block/Unblock, View profile)
         if (menuOpen) {
             Box(
                 Modifier.fillMaxSize().background(GlassColors.scrim).clickable { menuOpen = false }.zIndex(15f),
@@ -622,28 +596,26 @@ fun GlassChatThreadScreen(peer: ChatUser) {
             ) {
                 GlassCard(
                     modifier = Modifier.fillMaxWidth().padding(16.dp).navigationBarsPadding().clickable(enabled = false) {},
-                    corner = 26.dp,
+                    corner = 24.dp,
                     strong = true,
-                    contentPadding = PaddingValues(12.dp)
+                    elevation = 16.dp,
+                    contentPadding = PaddingValues(10.dp)
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        GlassMenuRow(
-                            Icons.Rounded.Block,
-                            if (isBlocked) "Unblock ${peer.name}" else "Block ${peer.name}",
-                            if (isBlocked) GlassColors.accentCyan else GlassColors.danger
-                        ) {
-                            menuOpen = false
-                            if (isBlocked) App.unblockContact(peer.uid, peer.name)
-                            else App.ask("Block ${peer.name}? They won't be able to message you.", "Block", true) {
-                                App.blockContact(peer.uid, peer.name)
-                            }
+                    GlassMenuRow(
+                        Icons.Rounded.Block,
+                        if (isBlocked) "Unblock ${peer.name}" else "Block ${peer.name}",
+                        if (isBlocked) GlassColors.accent else GlassColors.danger
+                    ) {
+                        menuOpen = false
+                        if (isBlocked) App.unblockContact(peer.uid, peer.name)
+                        else App.ask("Block ${peer.name}? They won't be able to message you.", "Block", true) {
+                            App.blockContact(peer.uid, peer.name)
                         }
                     }
                 }
             }
         }
 
-        // Message action sheet (reactions, reply, copy, delete, select)
         val sheet = App.sheetMsg
         AnimatedVisibility(
             visible = sheet != null,
@@ -667,16 +639,15 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                             .animateEnterExit(slideInVertically { it / 2 }, slideOutVertically { it / 2 }),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // Quick emoji reaction pill
                         GlassPill(
                             modifier = Modifier.fillMaxWidth(),
                             strong = true,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp)
                         ) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                                 QUICK_EMOJIS.forEach { emoji ->
                                     GlassText(
-                                        emoji, 26.sp, FontWeight.Normal, GlassColors.text,
+                                        emoji, 24.sp, FontWeight.Normal, GlassColors.text,
                                         modifier = Modifier
                                             .clip(CircleShape)
                                             .clickable {
@@ -690,9 +661,10 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                         }
                         GlassCard(
                             modifier = Modifier.fillMaxWidth().clickable(enabled = false) {},
-                            corner = 26.dp,
+                            corner = 24.dp,
                             strong = true,
-                            contentPadding = PaddingValues(10.dp)
+                            elevation = 16.dp,
+                            contentPadding = PaddingValues(8.dp)
                         ) {
                             Column {
                                 GlassMenuRow(Icons.Rounded.Reply, "Reply", GlassColors.text) {
@@ -708,7 +680,7 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                                     }
                                 }
                                 if (sheet.uid == me && sheet.id > 0) {
-                                    GlassMenuRow(Icons.Rounded.Check, "Select messages", GlassColors.accentCyan) {
+                                    GlassMenuRow(Icons.Rounded.Check, "Select messages", GlassColors.accent) {
                                         if (sheet.id !in selectedIds) selectedIds.add(sheet.id)
                                         App.sheetMsg = null
                                     }
@@ -727,18 +699,13 @@ fun GlassChatThreadScreen(peer: ChatUser) {
             }
         }
 
-        // Multi-photo caption preview overlay
         if (pendingUris.isNotEmpty()) {
-            Box(
-                Modifier.fillMaxSize().background(Color(0xE6040712)).zIndex(25f)
-            ) {
+            Box(Modifier.fillMaxSize().background(GlassColors.mediaBg.copy(alpha = 0.96f)).zIndex(25f)) {
                 Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        GlassCircleButton(Icons.Rounded.Close, tint = Color.White) {
-                            pendingUris = emptyList(); imgCaption = ""
-                        }
+                        MediaCircleButton(Icons.Rounded.Close) { pendingUris = emptyList(); imgCaption = "" }
                         Spacer(Modifier.width(12.dp))
-                        GlassText("${pendingUris.size} photo(s) selected", 16.sp, FontWeight.Bold, Color.White)
+                        GlassText("${pendingUris.size} photo(s)", 16.sp, FontWeight.SemiBold, GlassColors.mediaText)
                     }
                     Spacer(Modifier.height(16.dp))
                     LazyRow(
@@ -754,7 +721,7 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                                 modifier = Modifier
                                     .widthIn(max = 320.dp)
                                     .heightIn(max = 460.dp)
-                                    .clip(RoundedCornerShape(22.dp))
+                                    .clip(RoundedCornerShape(18.dp))
                             )
                         }
                     }
@@ -770,7 +737,7 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                         GlassPrimaryButton(
                             text = "Send",
                             icon = Icons.Rounded.Send,
-                            height = 48.dp,
+                            height = 46.dp,
                             onClick = {
                                 App.sendImages(pendingUris, imgCaption)
                                 pendingUris = emptyList()
@@ -782,11 +749,10 @@ fun GlassChatThreadScreen(peer: ChatUser) {
             }
         }
 
-        // Image / GIF lightbox
         val lb = lightboxUrl
         if (lb != null) {
             Box(
-                Modifier.fillMaxSize().background(Color(0xF202040A)).clickable { lightboxUrl = null }.zIndex(28f),
+                Modifier.fillMaxSize().background(GlassColors.mediaBg).clickable { lightboxUrl = null }.zIndex(28f),
                 contentAlignment = Alignment.Center
             ) {
                 AsyncImage(
@@ -795,9 +761,8 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize().padding(12.dp)
                 )
-                GlassCircleButton(
+                MediaCircleButton(
                     icon = Icons.Rounded.Close,
-                    tint = Color.White,
                     modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp),
                     onClick = { lightboxUrl = null }
                 )
@@ -816,7 +781,6 @@ private fun GlassMessageBubble(
     reactions: List<String>,
     flashed: Boolean,
     selected: Boolean,
-    peerId: String,
     onTap: () -> Unit,
     onLongPress: () -> Unit,
     onReplyTap: () -> Unit,
@@ -825,66 +789,67 @@ private fun GlassMessageBubble(
     val timeFmt = remember { SimpleDateFormat("h:mm a", Locale.US) }
     val time = remember(msg.createdMs) { if (msg.createdMs > 0) timeFmt.format(Date(msg.createdMs)) else "" }
     val shape = RoundedCornerShape(
-        topStart = if (!mine && prevSame) 8.dp else 22.dp,
-        topEnd = if (mine && prevSame) 8.dp else 22.dp,
-        bottomStart = if (!mine && nextSame) 8.dp else if (!mine) 6.dp else 22.dp,
-        bottomEnd = if (mine && nextSame) 8.dp else if (mine) 6.dp else 22.dp
+        topStart = if (!mine && prevSame) 7.dp else 20.dp,
+        topEnd = if (mine && prevSame) 7.dp else 20.dp,
+        bottomStart = if (!mine && nextSame) 7.dp else if (!mine) 5.dp else 20.dp,
+        bottomEnd = if (mine && nextSame) 7.dp else if (mine) 5.dp else 20.dp
     )
-    val bgBrush = when {
-        flashed -> Brush.linearGradient(listOf(GlassColors.accentCyan.copy(0.6f), GlassColors.orbC.copy(0.5f)))
-        mine -> Brush.linearGradient(listOf(GlassColors.bubbleOutTop, GlassColors.bubbleOutBottom))
-        else -> Brush.linearGradient(listOf(GlassColors.bubbleInTop, GlassColors.bubbleInBottom))
+    val bgColor = when {
+        flashed -> GlassColors.blush
+        mine -> GlassColors.bubbleOut
+        else -> GlassColors.bubbleIn
     }
-    val fg = if (mine) GlassColors.bubbleOutText else GlassColors.text
-    val subFg = if (mine) Color.White.copy(0.75f) else GlassColors.textMuted
+    val borderColor = if (mine) GlassColors.bubbleOutBorder else GlassColors.hairline
+    val fg = if (mine) GlassColors.bubbleOutText else GlassColors.bubbleInText
+    val subFg = fg.copy(alpha = 0.54f)
     val grouped = reactions.groupingBy { it }.eachCount()
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (selected) Modifier.background(GlassColors.accentCyan.copy(0.18f), RoundedCornerShape(14.dp)) else Modifier)
+            .then(if (selected) Modifier.background(GlassColors.accentSoft, RoundedCornerShape(12.dp)) else Modifier)
             .padding(vertical = 1.dp),
         horizontalAlignment = if (mine) Alignment.End else Alignment.Start
     ) {
         Box(
             modifier = Modifier
-                .widthIn(max = 290.dp)
+                .widthIn(max = 286.dp)
                 .clip(shape)
                 .then(
                     if (msg.isSticker) Modifier
                     else Modifier
-                        .background(bgBrush, shape)
-                        .border(0.8.dp, if (mine) Color.White.copy(0.35f) else GlassColors.rimStart.copy(0.38f), shape)
+                        .background(bgColor, shape)
+                        .border(0.5.dp, borderColor, shape)
                 )
                 .pointerInput(msg.id) {
                     detectTapGestures(onTap = { onTap() }, onLongPress = { onLongPress() })
                 }
                 .padding(
-                    horizontal = if (msg.isImage) 6.dp else 13.dp,
-                    vertical = if (msg.isImage) 6.dp else 9.dp
+                    horizontal = if (msg.isImage) 5.dp else 13.dp,
+                    vertical = if (msg.isImage) 5.dp else 8.5.dp
                 )
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.5.dp)) {
                 if (replyTarget != null) {
                     Row(
                         Modifier
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color.Black.copy(if (GlassTheme.dark) 0.26f else 0.10f))
+                            .background(if (GlassTheme.dark) Color.Black.copy(0.22f) else Color.Black.copy(0.05f))
                             .clickable(onClick = onReplyTap)
                             .padding(horizontal = 8.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(Modifier.width(2.5.dp).height(24.dp).clip(CircleShape).background(if (mine) Color.White else GlassColors.accentCyan))
+                        Box(Modifier.width(2.5.dp).height(24.dp).clip(CircleShape).background(GlassColors.accent))
                         Spacer(Modifier.width(7.dp))
                         Column {
-                            GlassText(replyTarget.name, 10.5.sp, FontWeight.SemiBold, if (mine) Color.White else GlassColors.accentCyan, maxLines = 1)
+                            GlassText(replyTarget.name, 10.5.sp, FontWeight.SemiBold, GlassColors.accent, maxLines = 1)
                             GlassText(replyTarget.preview, 11.5.sp, FontWeight.Normal, subFg, maxLines = 1)
                         }
                     }
                 }
 
                 when {
-                    msg.isAudio -> GlassVoiceContent(msg, mine, fg, subFg)
+                    msg.isAudio -> GlassVoiceContent(msg, fg, subFg)
                     msg.isImage -> {
                         AsyncImage(
                             model = msg.imageUrl,
@@ -893,7 +858,7 @@ private fun GlassMessageBubble(
                             modifier = Modifier
                                 .widthIn(min = 160.dp, max = 260.dp)
                                 .heightIn(min = 120.dp, max = 260.dp)
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(15.dp))
                         )
                         if (msg.imageCaption.isNotBlank()) {
                             GlassText(
@@ -905,7 +870,6 @@ private fun GlassMessageBubble(
                     else -> GlassText(msg.text, 14.5.sp, FontWeight.Normal, fg, lineHeight = 20.sp)
                 }
 
-                // Time + status ticks
                 Row(
                     modifier = Modifier.align(Alignment.End).padding(horizontal = if (msg.isImage) 6.dp else 0.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -913,11 +877,11 @@ private fun GlassMessageBubble(
                 ) {
                     GlassText(time, 10.sp, FontWeight.Normal, subFg)
                     if (mine) {
-                        val icon = when {
-                            msg.temp -> Icons.Rounded.Schedule
-                            else -> Icons.Rounded.DoneAll
-                        }
-                        GlassIcon(icon, subFg, 13.dp)
+                        GlassIcon(
+                            if (msg.temp) Icons.Rounded.Schedule else Icons.Rounded.DoneAll,
+                            if (msg.temp) subFg else GlassColors.accent,
+                            13.dp
+                        )
                     }
                 }
             }
@@ -933,49 +897,49 @@ private fun GlassMessageBubble(
                         contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp),
                         onClick = { onReactTap(emoji) }
                     ) {
-                        GlassText(if (count > 1) "$emoji $count" else emoji, 11.5.sp, FontWeight.Medium, GlassColors.text)
+                        GlassText(if (count > 1) "$emoji $count" else emoji, 11.sp, FontWeight.Medium, GlassColors.text)
                     }
                 }
             }
         }
 
-        // Reaction burst pop
         val burst = App.bursts[msg.id]
         if (burst != null) {
-            keyOfBurst(burst.first, burst.second)
+            ReactionBurst(burst.first, burst.second)
         }
     }
 }
 
 @Composable
-private fun keyOfBurst(seq: Int, emoji: String) {
+private fun ReactionBurst(seq: Int, emoji: String) {
     var visible by remember(seq) { mutableStateOf(true) }
-    LaunchedEffect(seq) { delay(700); visible = false }
+    LaunchedEffect(seq) { delay(650); visible = false }
     AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut()) {
-        GlassText(emoji, 20.sp, FontWeight.Normal, GlassColors.text, align = TextAlign.Center)
+        GlassText(emoji, 19.sp, FontWeight.Normal, GlassColors.text, align = TextAlign.Center)
     }
 }
 
 @Composable
-private fun GlassVoiceContent(msg: Msg, mine: Boolean, fg: Color, subFg: Color) {
+private fun GlassVoiceContent(msg: Msg, fg: Color, subFg: Color) {
     val playing = VoicePlayer.playingId == msg.id
     val prog = if (playing) VoicePlayer.progress else 0f
     val secs = if (playing && VoicePlayer.seconds > 0f) VoicePlayer.seconds.toInt() else msg.audioDur
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.width(200.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.width(196.dp)) {
         Box(
             Modifier
-                .size(36.dp)
+                .size(34.dp)
                 .clip(CircleShape)
-                .background(if (mine) Color.White.copy(0.24f) else GlassColors.accentCyan.copy(0.22f))
+                .background(GlassColors.accentSoft)
+                .border(0.5.dp, GlassColors.accentBorder, CircleShape)
                 .clickable { VoicePlayer.toggle(msg.id, msg.audioUrl) },
             contentAlignment = Alignment.Center
         ) {
-            GlassIcon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, fg, 20.dp)
+            GlassIcon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, GlassColors.accent, 19.dp)
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Row(
-                Modifier.fillMaxWidth().height(22.dp),
+                Modifier.fillMaxWidth().height(20.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -988,15 +952,15 @@ private fun GlassVoiceContent(msg: Msg, mine: Boolean, fg: Color, subFg: Color) 
                     Box(
                         Modifier
                             .weight(1f)
-                            .height((20 * amp).dp)
+                            .height((18 * amp).dp)
                             .clip(CircleShape)
-                            .background(if (filled) fg else subFg.copy(0.45f))
+                            .background(if (filled) GlassColors.accent else subFg.copy(0.45f))
                     )
                 }
             }
             GlassText(
                 String.format(Locale.US, "%d:%02d", secs / 60, secs % 60),
-                10.5.sp, FontWeight.Medium, subFg
+                10.5.sp, FontWeight.Normal, subFg
             )
         }
     }

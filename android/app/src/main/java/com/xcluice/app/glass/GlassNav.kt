@@ -2,7 +2,7 @@ package com.xcluice.app.glass
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -31,9 +30,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,65 +56,47 @@ fun GlassBottomNav(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 14.dp),
+            .padding(horizontal = 28.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center
     ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(66.dp)
-                .liquidGlass(shape = CircleShape, strong = true, elevation = 22.dp, borderWidth = 1.dp)
-                .padding(5.dp)
+                .height(60.dp)
+                .liquidGlass(shape = CircleShape, strong = true, elevation = 10.dp, borderWidth = 0.5.dp)
+                .padding(4.dp)
         ) {
             val slotW = maxWidth / items.size
             val thumbOffset by animateDpAsState(
                 targetValue = slotW * App.tab,
-                animationSpec = androidx.compose.animation.core.spring(0.76f, 380f),
+                animationSpec = spring(0.84f, 400f),
                 label = "navThumb"
             )
 
-            // Sliding liquid frosted lens pill
+            // Soft muted rose sliding capsule pill
             Box(
                 Modifier
                     .offset(x = thumbOffset)
                     .width(slotW)
                     .fillMaxHeight()
                     .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                GlassColors.accentCyan.copy(alpha = if (GlassTheme.dark) 0.28f else 0.26f),
-                                GlassColors.orbB.copy(alpha = if (GlassTheme.dark) 0.26f else 0.22f)
-                            )
-                        )
-                    )
-                    .border(
-                        0.9.dp,
-                        Brush.linearGradient(
-                            listOf(Color.White.copy(alpha = 0.55f), GlassColors.accentCyan.copy(alpha = 0.35f))
-                        ),
-                        CircleShape
-                    )
+                    .background(GlassColors.accentSoft)
+                    .border(0.5.dp, GlassColors.accentBorder, CircleShape)
             )
 
             Row(Modifier.fillMaxSize()) {
                 items.forEachIndexed { idx, (label, icon, badge) ->
                     val selected = App.tab == idx
                     val tint by animateColorAsState(
-                        if (selected) GlassColors.text else GlassColors.textMuted,
+                        if (selected) GlassColors.accent else GlassColors.textMuted,
                         tween(180),
                         label = "nt$idx"
-                    )
-                    val sc by animateFloatAsState(
-                        if (selected) 1.04f else 0.96f,
-                        GlassSpring,
-                        label = "ns$idx"
                     )
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .glassPress(scaleTo = 0.92f) {
+                            .glassPress(scaleTo = 0.94f) {
                                 if (App.tab == 1 && idx == 1 && App.thread != null) App.closeThread()
                                 App.tab = idx
                             },
@@ -126,35 +104,34 @@ fun GlassBottomNav(modifier: Modifier = Modifier) {
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.graphicsLayer { scaleX = sc; scaleY = sc }
+                            verticalArrangement = Arrangement.Center
                         ) {
                             Box {
-                                GlassIcon(icon, tint, 22.dp)
+                                GlassIcon(icon, tint, 20.dp)
                                 if (badge > 0) {
                                     Box(
                                         Modifier
                                             .align(Alignment.TopEnd)
-                                            .offset(x = 8.dp, y = (-5).dp)
-                                            .height(16.dp)
+                                            .offset(x = 8.dp, y = (-4).dp)
+                                            .height(15.dp)
                                             .clip(CircleShape)
-                                            .background(Brush.horizontalGradient(listOf(GlassColors.accentCyan, GlassColors.orbB)))
-                                            .padding(horizontal = 5.dp),
+                                            .background(GlassColors.accent)
+                                            .padding(horizontal = 4.5.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         GlassText(
                                             if (badge > 9) "9+" else badge.toString(),
-                                            10.sp,
-                                            FontWeight.Bold,
-                                            Color.White
+                                            9.5.sp,
+                                            FontWeight.SemiBold,
+                                            GlassColors.onAccent
                                         )
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(2.dp))
+                            Spacer(Modifier.height(1.5.dp))
                             GlassText(
                                 label,
-                                10.5.sp,
+                                10.sp,
                                 if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                 tint
                             )

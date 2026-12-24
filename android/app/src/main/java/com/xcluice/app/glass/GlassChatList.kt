@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -40,8 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,14 +59,14 @@ fun GlassChatTab() {
         Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.Center) {
             GlassCard(
                 modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth(),
-                corner = 28.dp,
+                corner = 26.dp,
                 strong = true,
-                contentPadding = PaddingValues(24.dp)
+                contentPadding = PaddingValues(20.dp)
             ) {
                 GlassEmptyState(
                     icon = Icons.Rounded.Lock,
                     title = "Sign in to chat",
-                    subtitle = "Real-time messages, voice notes, GIFs & reactions unlock when you sign in.",
+                    subtitle = "Messages, voice notes, GIFs & reactions unlock when you sign in.",
                     actionLabel = "Sign in",
                     onAction = { App.signOut() }
                 )
@@ -89,21 +86,16 @@ fun GlassChatTab() {
         },
         label = "chatNav"
     ) { peer ->
-        if (peer == null) {
-            GlassChatListScreen()
-        } else {
-            GlassChatThreadScreen(peer)
-        }
+        if (peer == null) GlassChatListScreen() else GlassChatThreadScreen(peer)
     }
 }
 
 @Composable
 private fun GlassChatListScreen() {
     val me = App.user?.id ?: return
-    val tick = App.tick // react to 1s loop for typing/online freshness
+    val tick = App.tick
     var query by remember { mutableStateOf("") }
 
-    // Exclude blocked users from chat lists
     val visibleUsers = remember(App.chatUsers, App.messages, App.blocked, query, tick) {
         val q = query.trim().lowercase()
         App.chatUsers
@@ -120,8 +112,8 @@ private fun GlassChatListScreen() {
     val onlineUsers = remember(visibleUsers, tick) { visibleUsers.filter { isOnline(it.lastActive) } }
 
     LazyColumn(
-        contentPadding = PaddingValues(top = 12.dp, bottom = 112.dp, start = 14.dp, end = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 108.dp, start = 14.dp, end = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize().statusBarsPadding()
     ) {
         item(key = "hdr") {
@@ -131,18 +123,18 @@ private fun GlassChatListScreen() {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        GlassText("Messages", 26.sp, FontWeight.ExtraBold, GlassColors.text)
+                        GlassText("Messages", 25.sp, FontWeight.SemiBold, GlassColors.text)
                         GlassText(
-                            if (onlineUsers.isNotEmpty()) "${onlineUsers.size} online now" else "${visibleUsers.size} people",
-                            12.5.sp, FontWeight.Medium,
-                            if (onlineUsers.isNotEmpty()) GlassColors.mint else GlassColors.textSub
+                            if (onlineUsers.isNotEmpty()) "${onlineUsers.size} online" else "${visibleUsers.size} people",
+                            12.5.sp, FontWeight.Normal,
+                            if (onlineUsers.isNotEmpty()) GlassColors.sage else GlassColors.textSub
                         )
                     }
                     if (App.blocked.isNotEmpty()) {
-                        GlassPill(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
+                        GlassPill(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                GlassIcon(Icons.Rounded.Block, GlassColors.danger, 14.dp)
-                                Spacer(Modifier.width(5.dp))
+                                GlassIcon(Icons.Rounded.Block, GlassColors.danger, 13.dp)
+                                Spacer(Modifier.width(4.dp))
                                 GlassText("${App.blocked.size} blocked", 11.5.sp, FontWeight.Medium, GlassColors.textSub)
                             }
                         }
@@ -160,14 +152,13 @@ private fun GlassChatListScreen() {
                             GlassIcon(
                                 Icons.Rounded.Close,
                                 GlassColors.textMuted,
-                                18.dp,
+                                17.dp,
                                 modifier = Modifier.clickable { query = "" }.padding(4.dp)
                             )
                         }
                     } else null
                 )
 
-                // Active online horizontal rail
                 if (onlineUsers.isNotEmpty() && query.isBlank()) {
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -176,11 +167,11 @@ private fun GlassChatListScreen() {
                         items(onlineUsers, key = { "on_${it.uid}" }) { u ->
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.width(62.dp).glassPress(scaleTo = 0.92f) { App.openThread(u) }
+                                modifier = Modifier.width(60.dp).glassPress(scaleTo = 0.94f) { App.openThread(u) }
                             ) {
-                                GlassAvatar(url = u.photo, fallbackKey = u.email, size = 54.dp, online = true)
+                                GlassAvatar(url = u.photo, fallbackKey = u.email, size = 52.dp, online = true)
                                 Spacer(Modifier.height(4.dp))
-                                GlassText(u.name.substringBefore(' '), 11.sp, FontWeight.Medium, GlassColors.textSub, maxLines = 1)
+                                GlassText(u.name.substringBefore(' '), 11.sp, FontWeight.Normal, GlassColors.textSub, maxLines = 1)
                             }
                         }
                     }
@@ -189,7 +180,7 @@ private fun GlassChatListScreen() {
         }
 
         if (!App.chatUsersLoaded && visibleUsers.isEmpty()) {
-            items(4) { GlassShimmerCard(height = 76.dp) }
+            items(4) { GlassShimmerCard(height = 72.dp) }
         } else if (visibleUsers.isEmpty()) {
             item(key = "empty") {
                 GlassEmptyState(
@@ -242,40 +233,45 @@ private fun GlassConversationCard(
     onClick: () -> Unit
 ) {
     GlassCard(
-        modifier = Modifier.fillMaxWidth().glassPress(scaleTo = 0.985f, onClick = onClick),
-        corner = 24.dp,
-        strong = unread > 0,
-        tint = if (unread > 0) GlassColors.accentCyan.copy(0.10f) else null,
-        elevation = if (unread > 0) 14.dp else 8.dp,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+        modifier = Modifier.fillMaxWidth().glassPress(scaleTo = 0.99f, onClick = onClick),
+        corner = 20.dp,
+        elevation = if (unread > 0) 3.dp else 1.5.dp,
+        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 11.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            GlassAvatar(url = user.photo, fallbackKey = user.email, size = 50.dp, online = online)
+            GlassAvatar(url = user.photo, fallbackKey = user.email, size = 48.dp, online = online)
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.5.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    GlassText(user.name.ifBlank { "Member" }, 15.sp, FontWeight.SemiBold, GlassColors.text, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                    GlassText(
+                        user.name.ifBlank { "Member" },
+                        15.sp,
+                        if (unread > 0) FontWeight.SemiBold else FontWeight.Medium,
+                        GlassColors.text,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
                     if (verified) {
                         Spacer(Modifier.width(4.dp))
-                        VerifiedSeal(14.dp)
+                        VerifiedSeal(13.dp)
                     }
                     Spacer(Modifier.weight(1f))
                     GlassText(
                         time, 11.5.sp,
-                        if (unread > 0) FontWeight.SemiBold else FontWeight.Normal,
-                        if (unread > 0) GlassColors.accentCyan else GlassColors.textMuted
+                        if (unread > 0) FontWeight.Medium else FontWeight.Normal,
+                        if (unread > 0) GlassColors.accent else GlassColors.textMuted
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (isSentByMe && !isTyping) {
-                        GlassIcon(Icons.Rounded.DoneAll, GlassColors.accentCyan.copy(0.8f), 14.dp)
+                        GlassIcon(Icons.Rounded.DoneAll, GlassColors.accent.copy(0.75f), 14.dp)
                         Spacer(Modifier.width(4.dp))
                     }
                     GlassText(
                         preview,
                         13.sp,
                         if (unread > 0 || isTyping) FontWeight.Medium else FontWeight.Normal,
-                        if (isTyping) GlassColors.accentCyan else if (unread > 0) GlassColors.text else GlassColors.textSub,
+                        if (isTyping) GlassColors.accent else if (unread > 0) GlassColors.text else GlassColors.textSub,
                         maxLines = 1,
                         modifier = Modifier.weight(1f)
                     )
@@ -283,13 +279,13 @@ private fun GlassConversationCard(
                         Spacer(Modifier.width(8.dp))
                         Box(
                             Modifier
-                                .height(20.dp)
+                                .height(19.dp)
                                 .clip(CircleShape)
-                                .background(Brush.horizontalGradient(listOf(GlassColors.accentCyan, GlassColors.orbB)))
-                                .padding(horizontal = 7.dp),
+                                .background(GlassColors.accent)
+                                .padding(horizontal = 6.5.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            GlassText(if (unread > 99) "99+" else unread.toString(), 11.sp, FontWeight.Bold, Color.White)
+                            GlassText(if (unread > 99) "99+" else unread.toString(), 10.5.sp, FontWeight.SemiBold, GlassColors.onAccent)
                         }
                     }
                 }

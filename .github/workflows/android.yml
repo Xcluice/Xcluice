@@ -38,12 +38,11 @@ jobs:
           tag_name: android-build-${{ github.run_number }}
           name: Xcluice app build ${{ github.run_number }}
           body: |
-            - Brand-new Liquid Frosted Glass UI (Obsidian Dark & Arctic Light modes)
-            - Animated liquid aurora backdrop with hardware RenderEffect blur on Android 12+
-            - Floating detached glass capsule navigation bar with sliding lens indicator
-            - Rebuilt Feed, Stories viewer/composer, Post sheet, and Zoom/Video/PDF Viewer
-            - Rebuilt Chat list & thread with voice notes, rich keyboard GIFs/stickers, replies, reactions & blocking
-            - Rebuilt Profile, Edit Profile, Password Change, Auth, Intro, and OTA Update screens
+            - Minimal Apple-style Soft Rose / Blush frosted glass UI (Soft Light pearl default + Soft Charcoal dark mode)
+            - Static whisper-soft ambient tint backdrop, 0.5dp hairline borders, and gentle diffuse shadows
+            - Floating pearl capsule navigation bar with muted soft-rose sliding pill
+            - Flat muted blush outgoing bubbles, crisp frosted white incoming bubbles, and clean media viewer chrome
+            - Full dynamic light/dark status bar and navigation bar icon switching
           files: |
             Xcluice.apk
       - name: Collect errors

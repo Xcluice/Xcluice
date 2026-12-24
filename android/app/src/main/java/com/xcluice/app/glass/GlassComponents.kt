@@ -7,6 +7,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,8 +49,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -69,25 +73,22 @@ import com.xcluice.app.data.defAvatar
 import com.xcluice.app.state.App
 
 /**
- * Core liquid frosted glass surface modifier:
- * translucent gradient fill, diagonal specular rim, upper caustic sheen, and soft ambient shadow.
+ * Minimal Apple-inspired frosted glass modifier:
+ * soft translucent neutral fill, 0.5dp hairline border, subtle top sheen, gentle diffuse shadow.
  */
 fun Modifier.liquidGlass(
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(22.dp),
     strong: Boolean = false,
     tint: Color? = null,
-    elevation: Dp = 12.dp,
-    borderWidth: Dp = 1.dp
+    elevation: Dp = 4.dp,
+    borderWidth: Dp = 0.5.dp
 ): Modifier = composed {
-    val fillTop = tint?.copy(alpha = if (GlassTheme.dark) 0.30f else 0.72f)
-        ?: if (strong) GlassColors.surfaceStrongTop else GlassColors.surfaceTop
-    val fillBottom = tint?.copy(alpha = if (GlassTheme.dark) 0.14f else 0.42f)
+    val fillTop = tint ?: if (strong) GlassColors.surfaceStrongTop else GlassColors.surfaceTop
+    val fillBottom = tint?.copy(alpha = (tint.alpha * 0.86f).coerceIn(0f, 1f))
         ?: if (strong) GlassColors.surfaceStrongBottom else GlassColors.surfaceBottom
-    val rimStart = tint?.copy(alpha = 0.65f) ?: GlassColors.rimStart
-    val rimMid = GlassColors.rimMid
-    val rimEnd = tint?.copy(alpha = 0.35f) ?: GlassColors.rimEnd
-    val shadowColor = if (GlassTheme.dark) Color(0x66000000) else Color(0x241E3A5F)
-    val caustic = GlassColors.caustic
+    val borderColor = if (strong) GlassColors.hairlineStrong else GlassColors.hairline
+    val shadowColor = if (GlassTheme.dark) Color(0x38000000) else Color(0x101A1416)
+    val gleam = GlassColors.topGleam
 
     this
         .shadow(
@@ -100,27 +101,20 @@ fun Modifier.liquidGlass(
         .background(Brush.verticalGradient(listOf(fillTop, fillBottom)), shape)
         .drawWithContent {
             drawContent()
-            // Subtle inner upper caustic lip gleam
             drawLine(
-                brush = Brush.horizontalGradient(
-                    listOf(Color.Transparent, caustic.copy(alpha = if (GlassTheme.dark) 0.28f else 0.75f), Color.Transparent)
-                ),
-                start = Offset(size.width * 0.12f, 1.dp.toPx()),
-                end = Offset(size.width * 0.88f, 1.dp.toPx()),
-                strokeWidth = 1.dp.toPx()
+                brush = Brush.horizontalGradient(listOf(Color.Transparent, gleam, Color.Transparent)),
+                start = Offset(size.width * 0.10f, 0.75.dp.toPx()),
+                end = Offset(size.width * 0.90f, 0.75.dp.toPx()),
+                strokeWidth = 0.6.dp.toPx()
             )
         }
-        .border(
-            width = borderWidth,
-            brush = Brush.linearGradient(listOf(rimStart, rimMid, rimEnd)),
-            shape = shape
-        )
+        .border(width = borderWidth, color = borderColor, shape = shape)
 }
 
-/** Smooth spring-scale press feedback for any interactive glass surface. */
+/** Gentle press compression feedback without noisy ripples. */
 fun Modifier.glassPress(
     enabled: Boolean = true,
-    scaleTo: Float = 0.96f,
+    scaleTo: Float = 0.97f,
     onClick: () -> Unit
 ): Modifier = composed {
     val source = remember { MutableInteractionSource() }
@@ -161,7 +155,7 @@ fun GlassText(
             fontSize = size,
             fontWeight = weight,
             textAlign = align,
-            lineHeight = if (lineHeight != TextUnit.Unspecified) lineHeight else size * 1.32f
+            lineHeight = if (lineHeight != TextUnit.Unspecified) lineHeight else size * 1.34f
         )
     )
 }
@@ -169,10 +163,10 @@ fun GlassText(
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    corner: Dp = 26.dp,
+    corner: Dp = 22.dp,
     strong: Boolean = false,
     tint: Color? = null,
-    elevation: Dp = 14.dp,
+    elevation: Dp = 3.dp,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -190,14 +184,16 @@ fun GlassPill(
     modifier: Modifier = Modifier,
     strong: Boolean = false,
     tint: Color? = null,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+    borderColor: Color? = null,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 13.dp, vertical = 7.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val shape = CircleShape
     val m = modifier
         .then(if (onClick != null) Modifier.glassPress(onClick = onClick) else Modifier)
-        .liquidGlass(shape = shape, strong = strong, tint = tint, elevation = 6.dp, borderWidth = 0.85.dp)
+        .liquidGlass(shape = shape, strong = strong, tint = tint, elevation = 2.dp, borderWidth = 0.5.dp)
+        .then(if (borderColor != null) Modifier.border(0.5.dp, borderColor, shape) else Modifier)
         .padding(contentPadding)
     Box(modifier = m, contentAlignment = Alignment.Center, content = content)
 }
@@ -206,8 +202,8 @@ fun GlassPill(
 fun GlassCircleButton(
     icon: ImageVector,
     modifier: Modifier = Modifier,
-    size: Dp = 42.dp,
-    iconSize: Dp = 20.dp,
+    size: Dp = 40.dp,
+    iconSize: Dp = 19.dp,
     tint: Color = GlassColors.text,
     surfaceTint: Color? = null,
     strong: Boolean = false,
@@ -216,14 +212,41 @@ fun GlassCircleButton(
     Box(
         modifier = modifier
             .size(size)
-            .glassPress(scaleTo = 0.90f, onClick = onClick)
-            .liquidGlass(shape = CircleShape, strong = strong, tint = surfaceTint, elevation = 8.dp, borderWidth = 0.9.dp),
+            .glassPress(scaleTo = 0.92f, onClick = onClick)
+            .liquidGlass(shape = CircleShape, strong = strong, tint = surfaceTint, elevation = 2.dp, borderWidth = 0.5.dp),
         contentAlignment = Alignment.Center
     ) {
-        androidx.compose.foundation.Image(
+        Image(
             imageVector = icon,
             contentDescription = null,
-            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tint),
+            colorFilter = ColorFilter.tint(tint),
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+@Composable
+fun MediaCircleButton(
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    size: Dp = 38.dp,
+    iconSize: Dp = 18.dp,
+    tint: Color = GlassColors.mediaText,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .glassPress(scaleTo = 0.92f, onClick = onClick)
+            .clip(CircleShape)
+            .background(GlassColors.mediaChrome)
+            .border(0.5.dp, GlassColors.mediaBorder, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            imageVector = icon,
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(tint),
             modifier = Modifier.size(iconSize)
         )
     }
@@ -236,14 +259,15 @@ fun GlassIcon(
     size: Dp = 20.dp,
     modifier: Modifier = Modifier
 ) {
-    androidx.compose.foundation.Image(
+    Image(
         imageVector = icon,
         contentDescription = null,
-        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tint),
+        colorFilter = ColorFilter.tint(tint),
         modifier = modifier.size(size)
     )
 }
 
+/** Calm, flat muted dusty-rose primary button (no neon gradients). */
 @Composable
 fun GlassPrimaryButton(
     text: String,
@@ -252,45 +276,33 @@ fun GlassPrimaryButton(
     loading: Boolean = false,
     enabled: Boolean = true,
     icon: ImageVector? = null,
-    gradient: List<Color>? = null,
-    height: Dp = 52.dp
+    containerColor: Color? = null,
+    contentColor: Color? = null,
+    height: Dp = 48.dp
 ) {
-    val g = gradient ?: listOf(GlassColors.accentCyan, GlassColors.orbB)
+    val bg = containerColor ?: GlassColors.accent
+    val fg = contentColor ?: GlassColors.onAccent
     val active = enabled && !loading
     Box(
         modifier = modifier
             .height(height)
-            .glassPress(enabled = active, scaleTo = 0.96f, onClick = onClick)
-            .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
-            .shadow(14.dp, CircleShape, ambientColor = g.first().copy(0.45f), spotColor = g.last().copy(0.45f))
+            .glassPress(enabled = active, scaleTo = 0.97f, onClick = onClick)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
             .clip(CircleShape)
-            .background(Brush.horizontalGradient(g))
-            .border(
-                1.dp,
-                Brush.linearGradient(listOf(Color.White.copy(0.65f), Color.White.copy(0.18f), Color.White.copy(0.45f))),
-                CircleShape
-            )
-            .drawWithContent {
-                drawContent()
-                drawLine(
-                    Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(0.55f), Color.Transparent)),
-                    start = Offset(size.width * 0.14f, 1.5.dp.toPx()),
-                    end = Offset(size.width * 0.86f, 1.5.dp.toPx()),
-                    strokeWidth = 1.dp.toPx()
-                )
-            }
-            .padding(horizontal = 22.dp),
+            .background(bg)
+            .border(0.5.dp, Color.White.copy(alpha = if (GlassTheme.dark) 0.16f else 0.28f), CircleShape)
+            .padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center
     ) {
         if (loading) {
-            GlassSpinner(size = 20.dp, color = Color.White)
+            GlassSpinner(size = 18.dp, stroke = 2.dp, color = fg)
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 if (icon != null) {
-                    GlassIcon(icon, Color.White, 18.dp)
-                    Spacer(Modifier.width(8.dp))
+                    GlassIcon(icon, fg, 17.dp)
+                    Spacer(Modifier.width(7.dp))
                 }
-                GlassText(text, 15.sp, FontWeight.SemiBold, Color.White)
+                GlassText(text, 14.5.sp, FontWeight.SemiBold, fg)
             }
         }
     }
@@ -306,28 +318,28 @@ fun GlassInput(
     trailing: @Composable (() -> Unit)? = null,
     singleLine: Boolean = true,
     maxLines: Int = if (singleLine) 1 else 5,
-    corner: Dp = 18.dp,
+    corner: Dp = 16.dp,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
-    minHeight: Dp = 50.dp
+    minHeight: Dp = 48.dp
 ) {
     val shape = RoundedCornerShape(corner)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .then(if (singleLine) Modifier.height(minHeight) else Modifier)
-            .liquidGlass(shape = shape, strong = false, elevation = 4.dp, borderWidth = 0.85.dp)
+            .liquidGlass(shape = shape, strong = false, elevation = 1.dp, borderWidth = 0.5.dp)
             .padding(horizontal = 14.dp, vertical = if (singleLine) 0.dp else 12.dp),
         verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top
     ) {
         if (leading != null) {
-            GlassIcon(leading, GlassColors.textMuted, 19.dp, modifier = Modifier.padding(top = if (singleLine) 0.dp else 2.dp))
+            GlassIcon(leading, GlassColors.textMuted, 18.dp, modifier = Modifier.padding(top = if (singleLine) 0.dp else 2.dp))
             Spacer(Modifier.width(10.dp))
         }
         Box(Modifier.weight(1f), contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart) {
             if (value.isEmpty()) {
-                GlassText(placeholder, 14.5.sp, FontWeight.Normal, GlassColors.textMuted, maxLines = 1)
+                GlassText(placeholder, 14.sp, FontWeight.Normal, GlassColors.textMuted, maxLines = 1)
             }
             BasicTextField(
                 value = value,
@@ -337,7 +349,7 @@ fun GlassInput(
                 visualTransformation = visualTransformation,
                 keyboardOptions = keyboardOptions,
                 keyboardActions = keyboardActions,
-                cursorBrush = SolidColor(GlassColors.accentCyan),
+                cursorBrush = SolidColor(GlassColors.accent),
                 textStyle = TextStyle(color = GlassColors.text, fontSize = 14.5.sp, fontWeight = FontWeight.Normal),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -355,8 +367,8 @@ fun GlassAvatar(
     fallbackKey: String?,
     size: Dp,
     modifier: Modifier = Modifier,
-    ringGradient: List<Color>? = null,
-    ringWidth: Dp = 2.dp,
+    ringColor: Color? = null,
+    ringWidth: Dp = 1.8.dp,
     online: Boolean = false
 ) {
     val ctx = LocalContext.current
@@ -365,21 +377,21 @@ fun GlassAvatar(
         ImageRequest.Builder(ctx).data(resolved).crossfade(120).size(160).build()
     }
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
-        val innerModifier = if (ringGradient != null) {
+        val innerModifier = if (ringColor != null) {
             Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
-                .border(ringWidth, Brush.linearGradient(ringGradient), CircleShape)
-                .padding(ringWidth + 1.5.dp)
+                .border(ringWidth, ringColor, CircleShape)
+                .padding(ringWidth + 2.dp)
                 .clip(CircleShape)
         } else {
             Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
-                .border(0.8.dp, GlassColors.rimStart.copy(alpha = 0.45f), CircleShape)
+                .border(0.5.dp, GlassColors.hairlineStrong, CircleShape)
         }
         Box(
-            innerModifier.background(if (GlassTheme.dark) Color(0xFF131D33) else Color(0xFFDCE8F6)),
+            innerModifier.background(GlassColors.imgPlaceholder),
             contentAlignment = Alignment.Center
         ) {
             AsyncImage(
@@ -390,7 +402,7 @@ fun GlassAvatar(
             )
         }
         if (online) {
-            val dotSize = (size * 0.25f).coerceIn(10.dp, 14.dp)
+            val dotSize = (size * 0.24f).coerceIn(10.dp, 13.dp)
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)
@@ -399,46 +411,45 @@ fun GlassAvatar(
                     .background(GlassColors.bg)
                     .padding(2.dp)
                     .clip(CircleShape)
-                    .background(GlassColors.mint)
+                    .background(GlassColors.sage)
             )
         }
     }
 }
 
 @Composable
-fun VerifiedSeal(size: Dp = 15.dp, modifier: Modifier = Modifier) {
-    GlassIcon(Icons.Rounded.Verified, GlassColors.accentCyan, size, modifier)
+fun VerifiedSeal(size: Dp = 14.dp, modifier: Modifier = Modifier) {
+    GlassIcon(Icons.Rounded.Verified, GlassColors.accent, size, modifier)
 }
 
-/** Pure Compose spinning glass arc indicator (avoids material3 dependency). */
 @Composable
 fun GlassSpinner(
     modifier: Modifier = Modifier,
-    size: Dp = 24.dp,
-    stroke: Dp = 2.5.dp,
-    color: Color = GlassColors.accentCyan
+    size: Dp = 22.dp,
+    stroke: Dp = 2.dp,
+    color: Color = GlassColors.accent
 ) {
     val inf = rememberInfiniteTransition(label = "spin")
     val angle by inf.animateFloat(
         0f, 360f,
-        infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart),
+        infiniteRepeatable(tween(950, easing = LinearEasing), RepeatMode.Restart),
         label = "ang"
     )
-    androidx.compose.foundation.Canvas(modifier.size(size)) {
+    Canvas(modifier.size(size)) {
         val sw = stroke.toPx()
         drawCircle(
-            color = color.copy(alpha = 0.18f),
+            color = color.copy(alpha = 0.16f),
             radius = (this.size.minDimension - sw) / 2f,
             style = Stroke(sw)
         )
         drawArc(
             color = color,
             startAngle = angle,
-            sweepAngle = 110f,
+            sweepAngle = 100f,
             useCenter = false,
             topLeft = Offset(sw / 2f, sw / 2f),
             size = Size(this.size.width - sw, this.size.height - sw),
-            style = Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            style = Stroke(sw, cap = StrokeCap.Round)
         )
     }
 }
@@ -447,7 +458,7 @@ fun GlassSpinner(
 fun GlassProgressBar(
     progress: Float,
     modifier: Modifier = Modifier,
-    height: Dp = 6.dp
+    height: Dp = 4.dp
 ) {
     val clamped = progress.coerceIn(0f, 1f)
     val anim by animateFloatAsState(clamped, tween(180, easing = LiquidEase), label = "prog")
@@ -456,14 +467,14 @@ fun GlassProgressBar(
             .fillMaxWidth()
             .height(height)
             .clip(CircleShape)
-            .background(if (GlassTheme.dark) Color(0x26FFFFFF) else Color(0x260F172A))
+            .background(GlassColors.accentSoft)
     ) {
         Box(
             Modifier
                 .fillMaxWidth(anim)
                 .height(height)
                 .clip(CircleShape)
-                .background(Brush.horizontalGradient(listOf(GlassColors.accentCyan, GlassColors.orbB, GlassColors.orbC)))
+                .background(GlassColors.accent)
         )
     }
 }
@@ -472,26 +483,25 @@ fun GlassProgressBar(
 fun GlassShimmerCard(modifier: Modifier = Modifier, height: Dp = 200.dp) {
     val inf = rememberInfiniteTransition(label = "shim")
     val x by inf.animateFloat(
-        -0.6f, 1.6f,
-        infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Restart),
+        -0.5f, 1.5f,
+        infiniteRepeatable(tween(1500, easing = LinearEasing), RepeatMode.Restart),
         label = "sx"
     )
-    val base = if (GlassTheme.dark) Color(0x14FFFFFF) else Color(0x66FFFFFF)
-    val hi = if (GlassTheme.dark) Color(0x30FFFFFF) else Color(0xB8FFFFFF)
+    val hi = if (GlassTheme.dark) Color(0x16FFFFFF) else Color(0x88FFFFFF)
     Box(
         modifier
             .fillMaxWidth()
             .height(height)
-            .liquidGlass(RoundedCornerShape(26.dp), elevation = 6.dp)
+            .liquidGlass(RoundedCornerShape(22.dp), elevation = 2.dp)
             .drawWithContent {
                 val start = size.width * x
                 drawRoundRect(
                     brush = Brush.linearGradient(
-                        listOf(Color.Transparent, hi, base, Color.Transparent),
-                        start = Offset(start - size.width * 0.3f, 0f),
-                        end = Offset(start + size.width * 0.3f, size.height)
+                        listOf(Color.Transparent, hi, Color.Transparent),
+                        start = Offset(start - size.width * 0.25f, 0f),
+                        end = Offset(start + size.width * 0.25f, size.height)
                     ),
-                    cornerRadius = CornerRadius(26.dp.toPx())
+                    cornerRadius = CornerRadius(22.dp.toPx())
                 )
             }
     )
@@ -507,10 +517,12 @@ fun GlassSegmentBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(44.dp)
-            .liquidGlass(CircleShape, strong = false, elevation = 6.dp, borderWidth = 0.85.dp)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .height(42.dp)
+            .clip(CircleShape)
+            .background(GlassColors.surfaceSubtle)
+            .border(0.5.dp, GlassColors.hairline, CircleShape)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         options.forEachIndexed { idx, label ->
             val active = idx == selected
@@ -518,12 +530,13 @@ fun GlassSegmentBar(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxSize()
-                    .glassPress(scaleTo = 0.96f) { onSelect(idx) }
+                    .glassPress(scaleTo = 0.97f) { onSelect(idx) }
                     .then(
                         if (active) Modifier
+                            .shadow(1.dp, CircleShape, ambientColor = Color(0x12000000), spotColor = Color(0x12000000))
                             .clip(CircleShape)
-                            .background(Brush.horizontalGradient(listOf(GlassColors.accentCyan.copy(0.32f), GlassColors.orbB.copy(0.32f))))
-                            .border(0.8.dp, GlassColors.rimStart.copy(0.55f), CircleShape)
+                            .background(if (GlassTheme.dark) Color(0xFF282428) else Color(0xFFFFFFFF))
+                            .border(0.5.dp, GlassColors.hairline, CircleShape)
                         else Modifier
                     ),
                 contentAlignment = Alignment.Center
@@ -549,24 +562,26 @@ fun GlassEmptyState(
     onAction: (() -> Unit)? = null
 ) {
     Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 44.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             Modifier
-                .size(68.dp)
-                .liquidGlass(CircleShape, tint = GlassColors.accentCyan.copy(0.18f), elevation = 10.dp),
+                .size(62.dp)
+                .clip(CircleShape)
+                .background(GlassColors.accentSoft)
+                .border(0.5.dp, GlassColors.accentBorder, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            GlassIcon(icon, GlassColors.accentCyan, 30.dp)
+            GlassIcon(icon, GlassColors.accent, 27.dp)
         }
-        Spacer(Modifier.height(16.dp))
-        GlassText(title, 18.sp, FontWeight.SemiBold, GlassColors.text, align = TextAlign.Center)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(14.dp))
+        GlassText(title, 17.sp, FontWeight.SemiBold, GlassColors.text, align = TextAlign.Center)
+        Spacer(Modifier.height(5.dp))
         GlassText(subtitle, 13.5.sp, FontWeight.Normal, GlassColors.textSub, align = TextAlign.Center)
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(18.dp))
-            GlassPrimaryButton(actionLabel, onClick = onAction, height = 46.dp)
+            GlassPrimaryButton(actionLabel, onClick = onAction, height = 44.dp)
         }
     }
 }
@@ -584,19 +599,19 @@ fun GlassConfirmHost() {
         GlassCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 28.dp)
+                .padding(horizontal = 30.dp)
                 .clickable(remember { MutableInteractionSource() }, null) {},
-            corner = 28.dp,
+            corner = 26.dp,
             strong = true,
-            elevation = 24.dp,
+            elevation = 16.dp,
             contentPadding = PaddingValues(22.dp)
         ) {
             Column {
-                GlassText(c.msg, 16.sp, FontWeight.Medium, GlassColors.text, lineHeight = 22.sp)
+                GlassText(c.msg, 15.5.sp, FontWeight.Medium, GlassColors.text, lineHeight = 22.sp)
                 Spacer(Modifier.height(20.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GlassPill(
-                        modifier = Modifier.weight(1f).height(46.dp),
+                        modifier = Modifier.weight(1f).height(44.dp),
                         onClick = { App.confirm = null }
                     ) {
                         GlassText("Cancel", 14.sp, FontWeight.Medium, GlassColors.textSub)
@@ -608,8 +623,9 @@ fun GlassConfirmHost() {
                             c.onOk()
                         },
                         modifier = Modifier.weight(1f),
-                        height = 46.dp,
-                        gradient = if (c.danger) listOf(GlassColors.danger, Color(0xFFEF4444)) else null
+                        height = 44.dp,
+                        containerColor = if (c.danger) GlassColors.danger else GlassColors.accent,
+                        contentColor = Color.White
                     )
                 }
             }

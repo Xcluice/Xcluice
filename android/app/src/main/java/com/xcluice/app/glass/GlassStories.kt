@@ -8,12 +8,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -23,7 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -107,7 +105,7 @@ fun GlassStoryViewer() {
         Modifier
             .fillMaxSize()
             .zIndex(30f)
-            .background(Color(0xFF04060E))
+            .background(GlassColors.mediaBg)
             .pointerInput(story.id) {
                 detectTapGestures { pos ->
                     if (pos.x < size.width * 0.34f) prev() else next()
@@ -119,16 +117,12 @@ fun GlassStoryViewer() {
                 factory = { ctx ->
                     VideoView(ctx).apply {
                         setVideoPath(story.mediaUrl)
-                        setOnPreparedListener { mp ->
-                            mp.isLooping = false
-                            start()
-                        }
+                        setOnPreparedListener { mp -> mp.isLooping = false; start() }
                         setOnCompletionListener { next() }
                         setOnErrorListener { _, _, _ -> next(); true }
                     }
                 },
                 update = { vv ->
-                    // Keep active story URI synced
                     if (vv.tag != story.mediaUrl) {
                         vv.tag = story.mediaUrl
                         vv.setVideoPath(story.mediaUrl)
@@ -146,7 +140,6 @@ fun GlassStoryViewer() {
             )
         }
 
-        // Top progress + glass author pill
         Column(
             Modifier
                 .fillMaxWidth()
@@ -165,7 +158,7 @@ fun GlassStoryViewer() {
                     Box(
                         Modifier
                             .weight(1f)
-                            .height(3.dp)
+                            .height(2.5.dp)
                             .clip(CircleShape)
                             .background(Color.White.copy(0.28f))
                     ) {
@@ -181,26 +174,26 @@ fun GlassStoryViewer() {
             }
 
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                GlassPill(
-                    strong = true,
-                    contentPadding = PaddingValues(start = 5.dp, end = 12.dp, top = 4.dp, bottom = 4.dp)
+                Row(
+                    Modifier
+                        .clip(CircleShape)
+                        .background(GlassColors.mediaChrome)
+                        .border(0.5.dp, GlassColors.mediaBorder, CircleShape)
+                        .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        GlassAvatar(url = photo, fallbackKey = email, size = 32.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Column {
-                            GlassText(name, 13.sp, FontWeight.SemiBold, Color.White, maxLines = 1)
-                            GlassText(agoShort(story.createdMs), 10.5.sp, FontWeight.Normal, Color.White.copy(0.75f))
-                        }
+                    GlassAvatar(url = photo, fallbackKey = email, size = 30.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Column {
+                        GlassText(name, 13.sp, FontWeight.SemiBold, GlassColors.mediaText, maxLines = 1)
+                        GlassText(agoShort(story.createdMs), 10.5.sp, FontWeight.Normal, GlassColors.mediaText.copy(0.72f))
                     }
                 }
                 Spacer(Modifier.weight(1f))
                 if (isMine) {
-                    GlassCircleButton(
+                    MediaCircleButton(
                         icon = Icons.Rounded.DeleteOutline,
-                        tint = GlassColors.danger,
-                        size = 38.dp,
-                        iconSize = 18.dp,
+                        tint = Color(0xFFF299A7),
                         onClick = {
                             App.ask("Delete this story?", "Delete", true) {
                                 App.deleteStory(story) { next() }
@@ -209,29 +202,23 @@ fun GlassStoryViewer() {
                     )
                     Spacer(Modifier.width(8.dp))
                 }
-                GlassCircleButton(
-                    icon = Icons.Rounded.Close,
-                    tint = Color.White,
-                    size = 38.dp,
-                    iconSize = 18.dp,
-                    onClick = { App.closeStories() }
-                )
+                MediaCircleButton(icon = Icons.Rounded.Close, onClick = { App.closeStories() })
             }
         }
 
-        // Caption pill
         if (!story.caption.isNullOrBlank()) {
-            GlassCard(
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(horizontal = 18.dp, vertical = 22.dp)
-                    .fillMaxWidth(),
-                corner = 20.dp,
-                strong = true,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(GlassColors.mediaChrome)
+                    .border(0.5.dp, GlassColors.mediaBorder, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                GlassText(story.caption, 14.5.sp, FontWeight.Medium, Color.White)
+                GlassText(story.caption, 14.sp, FontWeight.Normal, GlassColors.mediaText)
             }
         }
     }
@@ -252,7 +239,7 @@ fun GlassStoryComposer() {
         exit = fadeOut(),
         modifier = Modifier.fillMaxSize().zIndex(32f)
     ) {
-        Box(Modifier.fillMaxSize().background(Color(0xFF04060E))) {
+        Box(Modifier.fillMaxSize().background(GlassColors.mediaBg)) {
             if (isVideo) {
                 AndroidView(
                     factory = { c ->
@@ -280,13 +267,9 @@ fun GlassStoryComposer() {
                     .align(Alignment.TopCenter),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                GlassCircleButton(
-                    icon = Icons.Rounded.Close,
-                    tint = Color.White,
-                    onClick = { if (!busy) App.storyDraft = null }
-                )
+                MediaCircleButton(icon = Icons.Rounded.Close) { if (!busy) App.storyDraft = null }
                 Spacer(Modifier.width(12.dp))
-                GlassText("New Story", 17.sp, FontWeight.Bold, Color.White)
+                GlassText("New Story", 16.5.sp, FontWeight.SemiBold, GlassColors.mediaText)
             }
 
             GlassCard(
@@ -296,9 +279,10 @@ fun GlassStoryComposer() {
                     .imePadding()
                     .padding(16.dp)
                     .fillMaxWidth(),
-                corner = 26.dp,
+                corner = 24.dp,
                 strong = true,
-                contentPadding = PaddingValues(14.dp)
+                elevation = 10.dp,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     GlassInput(
@@ -312,7 +296,7 @@ fun GlassStoryComposer() {
                         text = "Share",
                         icon = Icons.Rounded.Send,
                         loading = busy,
-                        height = 48.dp,
+                        height = 46.dp,
                         onClick = {
                             if (busy) return@GlassPrimaryButton
                             busy = true

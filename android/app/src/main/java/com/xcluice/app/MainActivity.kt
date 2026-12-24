@@ -98,12 +98,14 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(AColor.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(AColor.TRANSPARENT)
-        )
         super.onCreate(savedInstanceState)
         GlassTheme.init(this)
+        val initialStyle = if (GlassTheme.dark) {
+            SystemBarStyle.dark(AColor.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
+        }
+        enableEdgeToEdge(statusBarStyle = initialStyle, navigationBarStyle = initialStyle)
         com.xcluice.app.data.Notifier.setup(applicationContext)
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -115,6 +117,15 @@ class MainActivity : ComponentActivity() {
         askBatteryExemption()
         window.decorView.layoutDirection = android.view.View.LAYOUT_DIRECTION_LTR
         setContent {
+            val useDarkBars = GlassTheme.dark || App.viewing != null || App.storyQueue != null || App.storyDraft != null
+            androidx.compose.runtime.LaunchedEffect(useDarkBars) {
+                val style = if (useDarkBars) {
+                    SystemBarStyle.dark(AColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 XcluiceGlassRoot()
             }

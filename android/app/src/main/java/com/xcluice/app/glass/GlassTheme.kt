@@ -10,21 +10,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 
-/** Easing curves tuned for liquid glass motion. */
-val LiquidEase = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
-val GlassSpring = spring<Float>(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
-val BubbleSpring = spring<Float>(dampingRatio = 0.68f, stiffness = 360f)
+/** Calm, refined motion curves for soft frosted glass transitions. */
+val LiquidEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+val GlassSpring = spring<Float>(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
+val BubbleSpring = spring<Float>(dampingRatio = 0.78f, stiffness = 360f)
 
 object GlassTheme {
-    var dark by mutableStateOf(true)
+    /** Soft Light (warm pearl #F4F5F8) by default; toggleable to Soft Charcoal dark. */
+    var dark by mutableStateOf(false)
         private set
 
     private const val PREFS = "xcluice_ui"
-    private const val KEY = "glass_mode" // 0 = obsidian dark, 1 = arctic light
+    private const val KEY = "glass_theme_v2" // 0 = soft dark, 1 = soft light (default)
 
     fun init(ctx: Context) {
         val sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        dark = sp.getInt(KEY, 0) == 0
+        dark = sp.getInt(KEY, 1) == 0
     }
 
     fun toggle(ctx: Context) {
@@ -34,49 +35,63 @@ object GlassTheme {
     }
 }
 
-/** Reactive palette tokens for Obsidian (dark) and Arctic (light) Liquid Frosted Glass. */
+/**
+ * Minimal Apple-inspired Soft Rose / Blush frosted glass palette.
+ * Neutral pearl/charcoal surfaces with a single muted dusty-rose accent family.
+ */
 object GlassColors {
-    val bg: Color @Composable get() = if (GlassTheme.dark) Color(0xFF050814) else Color(0xFFEAF2FA)
-    val bgDeep: Color @Composable get() = if (GlassTheme.dark) Color(0xFF03050C) else Color(0xFFDFEAF7)
+    // Base neutral canvas
+    val bg: Color @Composable get() = if (GlassTheme.dark) Color(0xFF111114) else Color(0xFFF4F5F8)
+    val bgAlt: Color @Composable get() = if (GlassTheme.dark) Color(0xFF161519) else Color(0xFFFAF6F7)
 
-    // Mesh aurora orbs
-    val orbA: Color @Composable get() = if (GlassTheme.dark) Color(0xFF22D3EE) else Color(0xFF38BDF8) // glacier cyan
-    val orbB: Color @Composable get() = if (GlassTheme.dark) Color(0xFF6366F1) else Color(0xFF818CF8) // iris indigo
-    val orbC: Color @Composable get() = if (GlassTheme.dark) Color(0xFFC084FC) else Color(0xFFE879F9) // soft orchid
-    val orbD: Color @Composable get() = if (GlassTheme.dark) Color(0xFF14B8A6) else Color(0xFF2DD4BF) // sea teal
+    // Whisper-soft static ambient tint washes
+    val washRose: Color @Composable get() = if (GlassTheme.dark) Color(0x1AE294AA) else Color(0x24EBBFCC)
+    val washWarm: Color @Composable get() = if (GlassTheme.dark) Color(0x12C7A4AE) else Color(0x20F2E1E6)
+    val washMist: Color @Composable get() = if (GlassTheme.dark) Color(0x0E9DA3B0) else Color(0x1AE2E6EF)
 
-    // Frosted glass fills
-    val surfaceTop: Color @Composable get() = if (GlassTheme.dark) Color(0x28FFFFFF) else Color(0xB8FFFFFF)
-    val surfaceBottom: Color @Composable get() = if (GlassTheme.dark) Color(0x10FFFFFF) else Color(0x70FFFFFF)
-    val surfaceStrongTop: Color @Composable get() = if (GlassTheme.dark) Color(0x36111A30) else Color(0xDCFFFFFF)
-    val surfaceStrongBottom: Color @Composable get() = if (GlassTheme.dark) Color(0x260A1020) else Color(0xB8F5FAFF)
-    val scrim: Color @Composable get() = if (GlassTheme.dark) Color(0x9E02050D) else Color(0x660B172A)
+    // Frosted glass surfaces (translucent, calm, flat)
+    val surfaceTop: Color @Composable get() = if (GlassTheme.dark) Color(0x1BFFFFFF) else Color(0xCFFFFFFF)
+    val surfaceBottom: Color @Composable get() = if (GlassTheme.dark) Color(0x11FFFFFF) else Color(0xA6FFFFFF)
+    val surfaceStrongTop: Color @Composable get() = if (GlassTheme.dark) Color(0xE81C1B20) else Color(0xE8FFFFFF)
+    val surfaceStrongBottom: Color @Composable get() = if (GlassTheme.dark) Color(0xE018171C) else Color(0xD9FBF9FA)
+    val surfaceSubtle: Color @Composable get() = if (GlassTheme.dark) Color(0x14FFFFFF) else Color(0x121C191B)
+    val scrim: Color @Composable get() = if (GlassTheme.dark) Color(0x8A000000) else Color(0x4D1A1618)
 
-    // Specular rim & caustic sheen
-    val rimStart: Color @Composable get() = if (GlassTheme.dark) Color(0x60FFFFFF) else Color(0xE6FFFFFF)
-    val rimMid: Color @Composable get() = if (GlassTheme.dark) Color(0x14FFFFFF) else Color(0x4DFFFFFF)
-    val rimEnd: Color @Composable get() = if (GlassTheme.dark) Color(0x3822D3EE) else Color(0x6638BDF8)
-    val hairline: Color @Composable get() = if (GlassTheme.dark) Color(0x1FFFFFFF) else Color(0x330F172A)
-    val caustic: Color @Composable get() = if (GlassTheme.dark) Color(0x4DFFFFFF) else Color(0xCCFFFFFF)
+    // Hairline 0.5dp borders & whisper specular edge
+    val hairline: Color @Composable get() = if (GlassTheme.dark) Color(0x1EFFFFFF) else Color(0x181F1A1D)
+    val hairlineStrong: Color @Composable get() = if (GlassTheme.dark) Color(0x2CFFFFFF) else Color(0x241F1A1D)
+    val topGleam: Color @Composable get() = if (GlassTheme.dark) Color(0x22FFFFFF) else Color(0x99FFFFFF)
 
-    // Accents
-    val accent: Color @Composable get() = if (GlassTheme.dark) Color(0xFF38BDF8) else Color(0xFF0284C7)
-    val accentCyan: Color @Composable get() = if (GlassTheme.dark) Color(0xFF22D3EE) else Color(0xFF0891B2)
-    val accentViolet: Color @Composable get() = if (GlassTheme.dark) Color(0xFFA78BFA) else Color(0xFF7C3AED)
-    val accentPink: Color @Composable get() = if (GlassTheme.dark) Color(0xFFF472B6) else Color(0xFFDB2777)
-    val mint: Color @Composable get() = if (GlassTheme.dark) Color(0xFF34D399) else Color(0xFF059669)
-    val amber: Color @Composable get() = if (GlassTheme.dark) Color(0xFFFBBF24) else Color(0xFFD97706)
-    val danger: Color @Composable get() = if (GlassTheme.dark) Color(0xFFFB7185) else Color(0xFFE11D48)
+    // Single soft accent family: Dusty Rose / Blush
+    val accent: Color @Composable get() = if (GlassTheme.dark) Color(0xFFE096AB) else Color(0xFFC46882)
+    val accentSoft: Color @Composable get() = if (GlassTheme.dark) Color(0x26E096AB) else Color(0x1CC46882)
+    val accentBorder: Color @Composable get() = if (GlassTheme.dark) Color(0x40E096AB) else Color(0x38C46882)
+    val blush: Color @Composable get() = if (GlassTheme.dark) Color(0xFF4A2F39) else Color(0xFFF0D6DE)
+    val onAccent: Color @Composable get() = if (GlassTheme.dark) Color(0xFF1A1114) else Color(0xFFFFFFFF)
 
-    // Text
-    val text: Color @Composable get() = if (GlassTheme.dark) Color(0xFFF4F8FF) else Color(0xFF0B1426)
-    val textSub: Color @Composable get() = if (GlassTheme.dark) Color(0xFFB3C3DB) else Color(0xFF42546E)
-    val textMuted: Color @Composable get() = if (GlassTheme.dark) Color(0xFF7B90B0) else Color(0xFF6B7E99)
+    // Subtle semantic accents
+    val sage: Color @Composable get() = if (GlassTheme.dark) Color(0xFF7BC29F) else Color(0xFF569E7C)
+    val danger: Color @Composable get() = if (GlassTheme.dark) Color(0xFFE38290) else Color(0xFFC25264)
+    val dangerSoft: Color @Composable get() = if (GlassTheme.dark) Color(0x24E38290) else Color(0x18C25264)
 
-    // Chat bubbles
-    val bubbleOutTop: Color @Composable get() = if (GlassTheme.dark) Color(0x7022D3EE) else Color(0xCC0284C7)
-    val bubbleOutBottom: Color @Composable get() = if (GlassTheme.dark) Color(0x666366F1) else Color(0xCC4F46E5)
-    val bubbleInTop: Color @Composable get() = if (GlassTheme.dark) Color(0x28FFFFFF) else Color(0xCCFFFFFF)
-    val bubbleInBottom: Color @Composable get() = if (GlassTheme.dark) Color(0x14FFFFFF) else Color(0x99F8FBFF)
-    val bubbleOutText: Color @Composable get() = Color(0xFFF8FBFF)
+    // Typography inks
+    val text: Color @Composable get() = if (GlassTheme.dark) Color(0xFFF3F0F2) else Color(0xFF1B181A)
+    val textSub: Color @Composable get() = if (GlassTheme.dark) Color(0xFFB3ABB0) else Color(0xFF5E575C)
+    val textMuted: Color @Composable get() = if (GlassTheme.dark) Color(0xFF81797E) else Color(0xFF8D858A)
+
+    // Flat muted chat bubbles
+    val bubbleOut: Color @Composable get() = if (GlassTheme.dark) Color(0xFF3E2931) else Color(0xFFF2DDE3)
+    val bubbleOutBorder: Color @Composable get() = if (GlassTheme.dark) Color(0x38E096AB) else Color(0x2EC46882)
+    val bubbleOutText: Color @Composable get() = if (GlassTheme.dark) Color(0xFFF7EEF1) else Color(0xFF23171B)
+    val bubbleIn: Color @Composable get() = if (GlassTheme.dark) Color(0x1CFFFFFF) else Color(0xDBFFFFFF)
+    val bubbleInText: Color @Composable get() = if (GlassTheme.dark) Color(0xFFF3F0F2) else Color(0xFF1B181A)
+
+    // Media viewer chrome (always dark translucent over media)
+    val mediaBg: Color get() = Color(0xFF0D0D10)
+    val mediaChrome: Color get() = Color(0xA619181C)
+    val mediaBorder: Color get() = Color(0x2EFFFFFF)
+    val mediaText: Color get() = Color(0xFFF6F4F5)
+
+    // Soft placeholder surface behind images
+    val imgPlaceholder: Color @Composable get() = if (GlassTheme.dark) Color(0xFF1C1B20) else Color(0xFFEAE7EA)
 }
