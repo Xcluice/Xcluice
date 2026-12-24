@@ -38,13 +38,12 @@ jobs:
           tag_name: android-build-${{ github.run_number }}
           name: Xcluice app build ${{ github.run_number }}
           body: |
-            - Smaller APK: trimmed resources/metadata, R8 full mode, minified Lottie JSON
-            - Chat list: search pill + 2-line rows; profile: action cards, info card, Posts pill (reference layout)
-            - Pink accent theme to match the reference screenshots
-            - Full 1:1 Telegram Night theme port across every screen (from DrKLO/Telegram night.attheme)
-            - Telegram DialogsActivity & DialogCell: inline ActionBar search, unread counters, vector sent checkmarks, green-blue story rings, compose FAB
-            - Telegram ChatActivity & ChatMessageCell: procedural monochrome wallpaper, smart grouped bubble tails, vector checkmarks, floating reaction pill, flat panel composer with paperclip/camera/mic-to-send morph
-            - Telegram Channel Feed, Profile/Settings with 4-tile actions & Info sections, Login, Media Viewer, Bottom Sheet, and AlertDialog
+            - Brand-new Liquid Frosted Glass UI (Obsidian Dark & Arctic Light modes)
+            - Animated liquid aurora backdrop with hardware RenderEffect blur on Android 12+
+            - Floating detached glass capsule navigation bar with sliding lens indicator
+            - Rebuilt Feed, Stories viewer/composer, Post sheet, and Zoom/Video/PDF Viewer
+            - Rebuilt Chat list & thread with voice notes, rich keyboard GIFs/stickers, replies, reactions & blocking
+            - Rebuilt Profile, Edit Profile, Password Change, Auth, Intro, and OTA Update screens
           files: |
             Xcluice.apk
       - name: Collect errors
