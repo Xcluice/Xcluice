@@ -172,11 +172,43 @@ private fun GlassMainShell() {
     GlassBackdrop {
         Box(Modifier.fillMaxSize()) {
             val visited = remember { mutableStateListOf(App.tab) }
+            val tabHistory = remember { mutableStateListOf<Int>() }
+            var prevTab by remember { mutableStateOf(App.tab) }
+            var poppingTab by remember { mutableStateOf(false) }
+
             if (App.tab !in visited) visited.add(App.tab)
+            androidx.compose.runtime.LaunchedEffect(App.tab) {
+                if (poppingTab) {
+                    poppingTab = false
+                } else if (App.tab != prevTab) {
+                    tabHistory.remove(prevTab)
+                    tabHistory.add(prevTab)
+                }
+                prevTab = App.tab
+            }
+
+            fun selectTab(next: Int) {
+                if (next == App.tab) return
+                if (next == 0) {
+                    tabHistory.clear()
+                    poppingTab = true
+                }
+                App.tab = next
+            }
+
+            val noOverlayOpen = App.profile == null && App.viewing == null && !App.composing &&
+                !App.editingProfile && App.storyQueue == null && App.storyDraft == null &&
+                App.confirm == null && !(App.tab == 1 && App.thread != null)
+
+            androidx.activity.compose.BackHandler(enabled = noOverlayOpen && (tabHistory.isNotEmpty() || App.tab != 0)) {
+                poppingTab = true
+                App.tab = if (tabHistory.isNotEmpty()) tabHistory.removeAt(tabHistory.lastIndex) else 0
+            }
+
             for (i in 0..2) {
                 if (i !in visited) continue
                 val active = App.tab == i
-                val p by animateFloatAsState(if (active) 1f else 0f, tween(260, easing = LiquidEase), label = "tab$i")
+                val p by animateFloatAsState(if (active) 1f else 0f, tween(240, easing = LiquidEase), label = "tab$i")
                 val shiftDir = if (i < App.tab) -1f else if (i > App.tab) 1f else 0f
                 Box(
                     Modifier
@@ -186,7 +218,7 @@ private fun GlassMainShell() {
                             alpha = p
                             val sc = 0.97f + 0.03f * p
                             scaleX = sc; scaleY = sc
-                            translationX = shiftDir * (1f - p) * 22.dp.toPx()
+                            translationX = shiftDir * (1f - p) * 20.dp.toPx()
                         }
                 ) {
                     when (i) {
@@ -198,16 +230,21 @@ private fun GlassMainShell() {
             }
 
             val hideBar = App.tab == 1 && App.thread != null
-            val barOff by animateDpAsState(if (hideBar) 180.dp else 0.dp, spring(0.8f, 380f), label = "navOff")
-            GlassBottomNav(Modifier.align(Alignment.BottomCenter).offset(y = barOff))
+            val barOff by animateDpAsState(if (hideBar) 180.dp else 0.dp, spring(0.84f, 400f), label = "navOff")
+            GlassBottomNav(
+                onSelectTab = { selectTab(it) },
+                modifier = Modifier.align(Alignment.BottomCenter).offset(y = barOff)
+            )
 
             GlassProfileOverlay()
             GlassPostViewer()
-            GlassEditProfileSheet()
             GlassPostSheet()
-            GlassStoryComposer()
+            GlassEditProfileSheet()
             GlassStoryViewer()
-            GlassConfirmHost()
+            GlassStoryComposer()
+            Box(Modifier.fillMaxSize().zIndex(55f)) {
+                GlassConfirmHost()
+            }
             GlassUploadBanner(Modifier.align(Alignment.TopCenter).zIndex(35f))
         }
     }

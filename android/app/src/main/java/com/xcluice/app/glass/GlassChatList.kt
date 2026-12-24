@@ -1,5 +1,6 @@
 package com.xcluice.app.glass
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -96,6 +98,13 @@ private fun GlassChatListScreen() {
     val tick = App.tick
     var query by remember { mutableStateOf("") }
 
+    val noOverlayAbove = App.profile == null && App.viewing == null && !App.composing &&
+        !App.editingProfile && App.storyQueue == null && App.storyDraft == null && App.confirm == null
+
+    BackHandler(enabled = App.tab == 1 && App.thread == null && noOverlayAbove && query.isNotEmpty()) {
+        query = ""
+    }
+
     val visibleUsers = remember(App.chatUsers, App.messages, App.blocked, query, tick) {
         val q = query.trim().lowercase()
         App.chatUsers
@@ -112,30 +121,30 @@ private fun GlassChatListScreen() {
     val onlineUsers = remember(visibleUsers, tick) { visibleUsers.filter { isOnline(it.lastActive) } }
 
     LazyColumn(
-        contentPadding = PaddingValues(top = 12.dp, bottom = 108.dp, start = 14.dp, end = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(top = 14.dp, bottom = 108.dp, start = 16.dp, end = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp),
         modifier = Modifier.fillMaxSize().statusBarsPadding()
     ) {
         item(key = "hdr") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        GlassText("Messages", 25.sp, FontWeight.SemiBold, GlassColors.text)
-                        GlassText(
-                            if (onlineUsers.isNotEmpty()) "${onlineUsers.size} online" else "${visibleUsers.size} people",
-                            12.5.sp, FontWeight.Normal,
-                            if (onlineUsers.isNotEmpty()) GlassColors.sage else GlassColors.textSub
-                        )
+                        GlassKicker(if (onlineUsers.isNotEmpty()) "${onlineUsers.size} online now" else "Direct Messages")
+                        Spacer(Modifier.height(1.dp))
+                        GlassText("Messages", 28.sp, FontWeight.Bold, GlassColors.text, serif = true)
                     }
                     if (App.blocked.isNotEmpty()) {
-                        GlassPill(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)) {
+                        GlassPill(
+                            tint = GlassColors.dangerSoft,
+                            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp)
+                        ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 GlassIcon(Icons.Rounded.Block, GlassColors.danger, 13.dp)
                                 Spacer(Modifier.width(4.dp))
-                                GlassText("${App.blocked.size} blocked", 11.5.sp, FontWeight.Medium, GlassColors.textSub)
+                                GlassText("${App.blocked.size} blocked", 11.5.sp, FontWeight.Medium, GlassColors.danger)
                             }
                         }
                     }
@@ -234,7 +243,7 @@ private fun GlassConversationCard(
 ) {
     GlassCard(
         modifier = Modifier.fillMaxWidth().glassPress(scaleTo = 0.99f, onClick = onClick),
-        corner = 20.dp,
+        corner = 22.dp,
         elevation = if (unread > 0) 3.dp else 1.5.dp,
         contentPadding = PaddingValues(horizontal = 13.dp, vertical = 11.dp)
     ) {
@@ -245,10 +254,11 @@ private fun GlassConversationCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     GlassText(
                         user.name.ifBlank { "Member" },
-                        15.sp,
-                        if (unread > 0) FontWeight.SemiBold else FontWeight.Medium,
+                        15.5.sp,
+                        if (unread > 0) FontWeight.Bold else FontWeight.SemiBold,
                         GlassColors.text,
                         maxLines = 1,
+                        serif = true,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     if (verified) {
@@ -258,20 +268,20 @@ private fun GlassConversationCard(
                     Spacer(Modifier.weight(1f))
                     GlassText(
                         time, 11.5.sp,
-                        if (unread > 0) FontWeight.Medium else FontWeight.Normal,
-                        if (unread > 0) GlassColors.accent else GlassColors.textMuted
+                        if (unread > 0) FontWeight.SemiBold else FontWeight.Normal,
+                        if (unread > 0) GlassColors.blueInk else GlassColors.textMuted
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (isSentByMe && !isTyping) {
-                        GlassIcon(Icons.Rounded.DoneAll, GlassColors.accent.copy(0.75f), 14.dp)
+                        GlassIcon(Icons.Rounded.DoneAll, GlassColors.blue.copy(0.8f), 14.dp)
                         Spacer(Modifier.width(4.dp))
                     }
                     GlassText(
                         preview,
                         13.sp,
                         if (unread > 0 || isTyping) FontWeight.Medium else FontWeight.Normal,
-                        if (isTyping) GlassColors.accent else if (unread > 0) GlassColors.text else GlassColors.textSub,
+                        if (isTyping) GlassColors.greenInk else if (unread > 0) GlassColors.text else GlassColors.textSub,
                         maxLines = 1,
                         modifier = Modifier.weight(1f)
                     )
@@ -281,11 +291,11 @@ private fun GlassConversationCard(
                             Modifier
                                 .height(19.dp)
                                 .clip(CircleShape)
-                                .background(GlassColors.accent)
+                                .background(GlassColors.blue)
                                 .padding(horizontal = 6.5.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            GlassText(if (unread > 99) "99+" else unread.toString(), 10.5.sp, FontWeight.SemiBold, GlassColors.onAccent)
+                            GlassText(if (unread > 99) "99+" else unread.toString(), 10.5.sp, FontWeight.SemiBold, Color.White)
                         }
                     }
                 }

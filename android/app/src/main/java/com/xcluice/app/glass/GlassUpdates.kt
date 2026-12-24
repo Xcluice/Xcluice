@@ -1,5 +1,6 @@
 package com.xcluice.app.glass
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -53,40 +54,46 @@ fun GlassUpdateGate() {
     val downloading = p in 0f..1f
     val ready = p >= 2f
 
+    // Prevent dismissing mandatory update gate with back button
+    BackHandler(enabled = true) {}
+
     GlassBackdrop {
         Box(
             Modifier
                 .fillMaxSize()
-                .background(GlassColors.scrim.copy(alpha = 0.25f))
+                .background(GlassColors.scrim.copy(alpha = 0.22f))
                 .clickable(remember { MutableInteractionSource() }, null) {}
                 .padding(horizontal = 24.dp),
             contentAlignment = Alignment.Center
         ) {
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                corner = 28.dp,
+                corner = 26.dp,
                 strong = true,
-                elevation = 14.dp,
+                elevation = 12.dp,
                 contentPadding = PaddingValues(24.dp)
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(
                         Modifier
-                            .size(60.dp)
+                            .size(58.dp)
                             .clip(CircleShape)
-                            .background(GlassColors.accentSoft)
+                            .background(GlassColors.blueSoft)
                             .border(0.5.dp, GlassColors.accentBorder, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        GlassIcon(Icons.Rounded.SystemUpdate, GlassColors.accent, 28.dp)
+                        GlassIcon(Icons.Rounded.SystemUpdate, GlassColors.blue, 27.dp)
                     }
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(14.dp))
+                    GlassKicker("App Update")
+                    Spacer(Modifier.height(4.dp))
                     GlassText(
-                        if (App.newBuild > 0) "Update Available · Build ${App.newBuild}" else "Update Required",
-                        19.sp,
-                        FontWeight.SemiBold,
+                        if (App.newBuild > 0) "Build ${App.newBuild} Ready" else "Update Required",
+                        21.sp,
+                        FontWeight.Bold,
                         GlassColors.text,
-                        align = TextAlign.Center
+                        align = TextAlign.Center,
+                        serif = true
                     )
                     Spacer(Modifier.height(6.dp))
                     GlassText(
@@ -94,7 +101,8 @@ fun GlassUpdateGate() {
                         13.5.sp,
                         FontWeight.Normal,
                         GlassColors.textSub,
-                        align = TextAlign.Center
+                        align = TextAlign.Center,
+                        serif = true
                     )
 
                     if (App.updateNotes.isNotBlank()) {
@@ -117,7 +125,7 @@ fun GlassUpdateGate() {
                         Spacer(Modifier.height(16.dp))
                         GlassProgressBar(p)
                         Spacer(Modifier.height(6.dp))
-                        GlassText("Downloading… ${(p * 100).toInt()}%", 12.5.sp, FontWeight.Medium, GlassColors.accent)
+                        GlassText("Downloading… ${(p * 100).toInt()}%", 12.5.sp, FontWeight.Medium, GlassColors.blueInk)
                     }
 
                     if (!err.isNullOrBlank()) {
@@ -167,7 +175,7 @@ fun GlassUpdateBanner(modifier: Modifier = Modifier) {
     ) {
         GlassCard(
             modifier = Modifier.fillMaxWidth(),
-            corner = 18.dp,
+            corner = 20.dp,
             strong = true,
             elevation = 6.dp,
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
@@ -177,22 +185,22 @@ fun GlassUpdateBanner(modifier: Modifier = Modifier) {
                     Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(GlassColors.accentSoft),
+                        .background(GlassColors.blueSoft),
                     contentAlignment = Alignment.Center
                 ) {
-                    GlassIcon(Icons.Rounded.Download, GlassColors.accent, 17.dp)
+                    GlassIcon(Icons.Rounded.Download, GlassColors.blue, 17.dp)
                 }
                 Column(Modifier.weight(1f)) {
                     GlassText("Build ${App.newBuild} available", 13.5.sp, FontWeight.SemiBold, GlassColors.text)
                     GlassText("Tap to update Xcluice", 12.sp, FontWeight.Normal, GlassColors.textSub)
                 }
                 GlassPill(
-                    tint = GlassColors.accentSoft,
+                    tint = GlassColors.blueSoft,
                     borderColor = GlassColors.accentBorder,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     onClick = { Updater.start(ctx, App.newBuildUrl()) }
                 ) {
-                    GlassText("Update", 12.sp, FontWeight.SemiBold, GlassColors.accent)
+                    GlassText("Update", 12.sp, FontWeight.SemiBold, GlassColors.blueInk)
                 }
                 GlassIcon(
                     Icons.Rounded.Close,
@@ -216,17 +224,17 @@ fun GlassUploadBanner(modifier: Modifier = Modifier) {
     ) {
         GlassCard(
             modifier = Modifier.fillMaxWidth(),
-            corner = 18.dp,
+            corner = 20.dp,
             strong = true,
             elevation = 8.dp,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    GlassSpinner(size = 15.dp, stroke = 2.dp, color = GlassColors.accent)
+                    GlassSpinner(size = 15.dp, stroke = 2.dp, color = GlassColors.blue)
                     Spacer(Modifier.width(10.dp))
                     GlassText(label ?: "", 13.5.sp, FontWeight.Medium, GlassColors.text, modifier = Modifier.weight(1f))
-                    GlassText("${(App.upFrac * 100).toInt()}%", 12.sp, FontWeight.SemiBold, GlassColors.accent)
+                    GlassText("${(App.upFrac * 100).toInt()}%", 12.sp, FontWeight.SemiBold, GlassColors.blueInk)
                 }
                 Spacer(Modifier.height(8.dp))
                 GlassProgressBar(App.upFrac, height = 4.dp)

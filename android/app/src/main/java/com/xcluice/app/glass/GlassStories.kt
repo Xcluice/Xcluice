@@ -56,6 +56,7 @@ import com.xcluice.app.state.App
 fun GlassStoryViewer() {
     val queue = App.storyQueue ?: return
     if (queue.isEmpty()) return
+    androidx.activity.compose.BackHandler(enabled = true) { App.closeStories() }
     val uIdx = App.storyU.coerceIn(0, queue.lastIndex)
     val uid = queue[uIdx]
     val items = App.storiesOf(uid)
@@ -232,6 +233,7 @@ fun GlassStoryComposer() {
     val isVideo = mime.startsWith("video/")
     var caption by remember(uri) { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = true) { if (!busy) App.storyDraft = null }
 
     AnimatedVisibility(
         visible = true,

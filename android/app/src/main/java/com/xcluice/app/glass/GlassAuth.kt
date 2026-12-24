@@ -1,5 +1,6 @@
 package com.xcluice.app.glass
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -68,6 +69,11 @@ fun GlassAuthScreen() {
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
 
+    BackHandler(enabled = mode == 1 && !busy) {
+        mode = 0
+        error = null
+    }
+
     fun submit() {
         if (busy) return
         error = null
@@ -90,7 +96,6 @@ fun GlassAuthScreen() {
             GlassCircleButton(
                 icon = if (GlassTheme.dark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 18.dp),
-                tint = GlassColors.textSub,
                 onClick = { GlassTheme.toggle(ctx) }
             )
 
@@ -106,26 +111,29 @@ fun GlassAuthScreen() {
                     Modifier
                         .size(62.dp)
                         .liquidGlass(RoundedCornerShape(20.dp), strong = true, elevation = 4.dp)
-                        .background(GlassColors.accentSoft, RoundedCornerShape(20.dp))
-                        .border(0.5.dp, GlassColors.accentBorder, RoundedCornerShape(20.dp)),
+                        .background(GlassColors.blueSoft, RoundedCornerShape(20.dp))
+                        .border(0.6.dp, GlassColors.accentBorder, RoundedCornerShape(20.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    GlassText("X", 29.sp, FontWeight.SemiBold, GlassColors.accent)
+                    GlassText("X", 29.sp, FontWeight.Bold, GlassColors.blue, serif = true)
                 }
-                Spacer(Modifier.height(16.dp))
-                GlassText("Welcome to Xcluice", 24.sp, FontWeight.SemiBold, GlassColors.text, align = TextAlign.Center)
-                Spacer(Modifier.height(5.dp))
+                Spacer(Modifier.height(14.dp))
+                GlassKicker(if (mode == 0) "Welcome back" else "Get started")
+                Spacer(Modifier.height(4.dp))
+                GlassText("Xcluice", 28.sp, FontWeight.Bold, GlassColors.text, align = TextAlign.Center, serif = true)
+                Spacer(Modifier.height(4.dp))
                 GlassText(
-                    if (mode == 0) "Sign in to continue." else "Create a handle to get started.",
-                    14.sp, FontWeight.Normal, GlassColors.textSub, align = TextAlign.Center
+                    if (mode == 0) "Sign in to access posts, stories & chat."
+                    else "Create your handle in seconds.",
+                    13.5.sp, FontWeight.Normal, GlassColors.textSub, align = TextAlign.Center, serif = true
                 )
-                Spacer(Modifier.height(26.dp))
+                Spacer(Modifier.height(24.dp))
 
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
                     corner = 26.dp,
                     strong = true,
-                    elevation = 6.dp,
+                    elevation = 5.dp,
                     contentPadding = PaddingValues(20.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -197,7 +205,7 @@ fun GlassAuthScreen() {
                             onClick = { submit() },
                             loading = busy,
                             modifier = Modifier.fillMaxWidth(),
-                            height = 48.dp
+                            height = 46.dp
                         )
                     }
                 }

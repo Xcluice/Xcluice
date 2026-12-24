@@ -239,6 +239,23 @@ fun GlassChatThreadScreen(peer: ChatUser) {
         editRef.value?.setText("")
     }
 
+    val threadOnTop = App.tab == 1 && App.profile == null && App.viewing == null &&
+        !App.composing && !App.editingProfile && App.storyQueue == null &&
+        App.storyDraft == null && App.confirm == null
+
+    androidx.activity.compose.BackHandler(enabled = threadOnTop) {
+        when {
+            lightboxUrl != null -> lightboxUrl = null
+            pendingUris.isNotEmpty() -> { pendingUris = emptyList(); imgCaption = "" }
+            App.sheetMsg != null -> App.sheetMsg = null
+            menuOpen -> menuOpen = false
+            selectedIds.isNotEmpty() -> selectedIds.clear()
+            recording -> stopRecording(cancel = true)
+            App.reply != null -> App.reply = null
+            else -> App.closeThread()
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
         Column(
             Modifier
@@ -297,7 +314,7 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    GlassText(peer.name.ifBlank { "Member" }, 14.5.sp, FontWeight.SemiBold, GlassColors.text, maxLines = 1)
+                                    GlassText(peer.name.ifBlank { "Member" }, 15.sp, FontWeight.Bold, GlassColors.text, maxLines = 1, serif = true)
                                     if (verified) {
                                         Spacer(Modifier.width(4.dp))
                                         VerifiedSeal(13.dp)
@@ -795,7 +812,7 @@ private fun GlassMessageBubble(
         bottomEnd = if (mine && nextSame) 7.dp else if (mine) 5.dp else 20.dp
     )
     val bgColor = when {
-        flashed -> GlassColors.blush
+        flashed -> GlassColors.coralSoft
         mine -> GlassColors.bubbleOut
         else -> GlassColors.bubbleIn
     }

@@ -4,6 +4,7 @@ package com.xcluice.app.glass
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -125,6 +126,10 @@ fun GlassProfileOverlay() {
         modifier = Modifier.fillMaxSize().zIndex(18f)
     ) {
         if (target != null) {
+            BackHandler(
+                enabled = App.viewing == null && !App.composing && !App.editingProfile &&
+                    App.storyQueue == null && App.storyDraft == null && App.confirm == null
+            ) { App.profile = null }
             GlassBackdrop {
                 GlassProfileBody(who = target, isOverlay = true, onBack = { App.profile = null })
             }
@@ -167,10 +172,10 @@ private fun GlassProfileBody(who: Who, isOverlay: Boolean, onBack: (() -> Unit)?
 
     LazyColumn(
         contentPadding = PaddingValues(
-            top = 12.dp,
+            top = 14.dp,
             bottom = if (isOverlay) 48.dp else 108.dp,
-            start = 14.dp,
-            end = 14.dp
+            start = 16.dp,
+            end = 16.dp
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize().statusBarsPadding()
@@ -180,7 +185,15 @@ private fun GlassProfileBody(who: Who, isOverlay: Boolean, onBack: (() -> Unit)?
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     GlassCircleButton(Icons.Rounded.ArrowBack, strong = true, onClick = onBack)
                     Spacer(Modifier.width(12.dp))
-                    GlassText("Profile", 17.sp, FontWeight.SemiBold, GlassColors.text)
+                    GlassText("Profile", 19.sp, FontWeight.Bold, GlassColors.text, serif = true)
+                }
+            }
+        } else {
+            item(key = "top_hdr") {
+                Column {
+                    GlassKicker("Your Account")
+                    Spacer(Modifier.height(1.dp))
+                    GlassText("Profile", 28.sp, FontWeight.Bold, GlassColors.text, serif = true)
                 }
             }
         }
@@ -190,7 +203,7 @@ private fun GlassProfileBody(who: Who, isOverlay: Boolean, onBack: (() -> Unit)?
                 modifier = Modifier.fillMaxWidth(),
                 corner = 26.dp,
                 strong = true,
-                elevation = 5.dp,
+                elevation = 4.dp,
                 contentPadding = PaddingValues(20.dp)
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
@@ -198,8 +211,8 @@ private fun GlassProfileBody(who: Who, isOverlay: Boolean, onBack: (() -> Unit)?
                         GlassAvatar(
                             url = if (isSelf) me?.avatarUrl ?: resolved.photo else resolved.photo,
                             fallbackKey = resolved.email,
-                            size = 86.dp,
-                            ringColor = GlassColors.accent.copy(alpha = 0.65f),
+                            size = 84.dp,
+                            ringColor = GlassColors.blue.copy(alpha = 0.6f),
                             ringWidth = 2.dp,
                             modifier = if (isSelf) Modifier.glassPress(scaleTo = 0.95f) { avatarPicker.launch("image/*") } else Modifier
                         )
@@ -209,14 +222,14 @@ private fun GlassProfileBody(who: Who, isOverlay: Boolean, onBack: (() -> Unit)?
                                     .align(Alignment.BottomEnd)
                                     .size(28.dp)
                                     .clip(CircleShape)
-                                    .background(GlassColors.bg)
+                                    .background(GlassColors.bgTop)
                                     .padding(2.dp)
                                     .clip(CircleShape)
-                                    .background(GlassColors.accent)
+                                    .background(GlassColors.blue)
                                     .clickable { avatarPicker.launch("image/*") },
                                 contentAlignment = Alignment.Center
                             ) {
-                                GlassIcon(Icons.Rounded.CameraAlt, GlassColors.onAccent, 14.dp)
+                                GlassIcon(Icons.Rounded.CameraAlt, Color.White, 14.dp)
                             }
                         }
                     }
@@ -225,7 +238,7 @@ private fun GlassProfileBody(who: Who, isOverlay: Boolean, onBack: (() -> Unit)?
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                         GlassText(
                             (if (isSelf) me?.displayName else resolved.name).orEmpty().ifBlank { resolved.username.ifBlank { "Member" } },
-                            20.sp, FontWeight.SemiBold, GlassColors.text
+                            22.sp, FontWeight.Bold, GlassColors.text, serif = true
                         )
                         if (verified) {
                             Spacer(Modifier.width(5.dp))
@@ -235,25 +248,17 @@ private fun GlassProfileBody(who: Who, isOverlay: Boolean, onBack: (() -> Unit)?
 
                     if (resolved.username.isNotBlank()) {
                         Spacer(Modifier.height(2.dp))
-                        GlassText("@${resolved.username}", 13.sp, FontWeight.Normal, GlassColors.accent)
+                        GlassText("@${resolved.username}", 13.sp, FontWeight.Medium, GlassColors.blueInk)
                     }
 
                     if (resolved.role.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
-                        Box(
-                            Modifier
-                                .clip(CircleShape)
-                                .background(GlassColors.accentSoft)
-                                .border(0.5.dp, GlassColors.accentBorder, CircleShape)
-                                .padding(horizontal = 11.dp, vertical = 3.5.dp)
-                        ) {
-                            GlassText(resolved.role, 11.5.sp, FontWeight.Medium, GlassColors.accent)
-                        }
+                        GlassToneBadge(resolved.role, GlassTone.GREEN)
                     }
 
                     if (resolved.bio.isNotBlank()) {
                         Spacer(Modifier.height(10.dp))
-                        GlassText(resolved.bio, 13.5.sp, FontWeight.Normal, GlassColors.textSub, align = TextAlign.Center)
+                        GlassText(resolved.bio, 13.5.sp, FontWeight.Normal, GlassColors.textSub, align = TextAlign.Center, serif = true)
                     }
 
                     if (resolved.website.isNotBlank()) {
@@ -261,28 +266,31 @@ private fun GlassProfileBody(who: Who, isOverlay: Boolean, onBack: (() -> Unit)?
                         if (norm != null) {
                             Spacer(Modifier.height(10.dp))
                             GlassPill(
+                                tint = GlassColors.blueSoft,
+                                borderColor = GlassColors.accentBorder,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.5.dp),
                                 onClick = {
                                     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(norm)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                                 }
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    GlassIcon(Icons.Rounded.Link, GlassColors.accent, 14.dp)
+                                    GlassIcon(Icons.Rounded.Link, GlassColors.blueInk, 14.dp)
                                     Spacer(Modifier.width(5.dp))
-                                    GlassText(hostOf(norm), 12.5.sp, FontWeight.Medium, GlassColors.accent)
+                                    GlassText(hostOf(norm), 12.5.sp, FontWeight.Medium, GlassColors.blueInk)
                                 }
                             }
                         }
                     }
 
                     Spacer(Modifier.height(18.dp))
-                    Box(Modifier.fillMaxWidth().height(0.5.dp).background(GlassColors.hairline))
+                    Box(Modifier.fillMaxWidth().height(0.6.dp).background(GlassColors.hairline))
                     Spacer(Modifier.height(14.dp))
 
+                    // Multi-tone reference stats
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        GlassStatCell(authorPosts.size.toString(), "Posts")
-                        GlassStatCell(App.followersOf(resolved.id).toString(), "Followers")
-                        GlassStatCell(App.followingOf(resolved.id).toString(), "Following")
+                        GlassStatCell(authorPosts.size.toString(), "Posts", GlassColors.blue)
+                        GlassStatCell(App.followersOf(resolved.id).toString(), "Followers", GlassColors.green)
+                        GlassStatCell(App.followingOf(resolved.id).toString(), "Following", GlassColors.coral)
                     }
 
                     Spacer(Modifier.height(16.dp))
@@ -307,8 +315,8 @@ private fun GlassProfileBody(who: Who, isOverlay: Boolean, onBack: (() -> Unit)?
                                 icon = if (isFollowing) null else Icons.Rounded.PersonAdd,
                                 modifier = Modifier.weight(1.35f),
                                 height = 46.dp,
-                                containerColor = if (isFollowing) GlassColors.surfaceSubtle else GlassColors.accent,
-                                contentColor = if (isFollowing) GlassColors.text else GlassColors.onAccent,
+                                containerColor = if (isFollowing) GlassColors.pillNeutral else GlassColors.blue,
+                                contentColor = if (isFollowing) GlassColors.text else Color.White,
                                 onClick = { App.toggleFollow(resolved.id) }
                             )
                             GlassActionTile(Icons.Rounded.ChatBubbleOutline, "Chat", Modifier.weight(1f)) {
@@ -323,7 +331,7 @@ private fun GlassProfileBody(who: Who, isOverlay: Boolean, onBack: (() -> Unit)?
                                 Icons.Rounded.Block,
                                 if (isBlocked) "Unblock" else "Block",
                                 Modifier.weight(0.9f),
-                                color = if (isBlocked) GlassColors.accent else GlassColors.danger
+                                color = if (isBlocked) GlassColors.blue else GlassColors.danger
                             ) {
                                 if (isBlocked) App.unblockContact(resolved.id, resolved.name)
                                 else App.ask("Block ${resolved.name}?", "Block", true) {
@@ -337,31 +345,28 @@ private fun GlassProfileBody(who: Who, isOverlay: Boolean, onBack: (() -> Unit)?
         }
 
         item(key = "posts_hdr") {
-            GlassText(
-                "Posts",
-                14.5.sp,
-                FontWeight.SemiBold,
-                GlassColors.textSub,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-            )
+            GlassKicker("Published Posts", modifier = Modifier.padding(start = 6.dp, top = 4.dp))
         }
 
         if (loadingPosts && authorPosts.isEmpty()) {
             item(key = "p_load") { GlassShimmerCard(height = 100.dp) }
         } else if (authorPosts.isEmpty()) {
             item(key = "p_empty") {
-                GlassCard(corner = 20.dp, contentPadding = PaddingValues(20.dp)) {
-                    GlassText("No posts yet.", 13.5.sp, FontWeight.Normal, GlassColors.textMuted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                GlassCard(corner = 22.dp, contentPadding = PaddingValues(20.dp)) {
+                    GlassText("No posts yet.", 13.5.sp, FontWeight.Normal, GlassColors.textMuted, align = TextAlign.Center, serif = true, modifier = Modifier.fillMaxWidth())
                 }
             }
         } else {
-            items(authorPosts, key = { "ap_${it.id}" }) { p ->
+            items(authorPosts.size, key = { "ap_${authorPosts[it].id}" }) { idx ->
+                val p = authorPosts[idx]
+                val tone = when (idx % 3) { 0 -> GlassTone.BLUE; 1 -> GlassTone.GREEN; else -> GlassTone.CORAL }
+                val tc = GlassColors.tone(tone)
                 val thumb = p.thumbUrl?.takeIf { it.isNotBlank() } ?: p.fileUrl.takeIf { isImageUrl(it) }
                 GlassCard(
                     modifier = Modifier.fillMaxWidth().glassPress(scaleTo = 0.99f) { App.open(p, ctx) },
-                    corner = 20.dp,
+                    corner = 22.dp,
                     elevation = 1.5.dp,
-                    contentPadding = PaddingValues(12.dp)
+                    contentPadding = PaddingValues(13.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (thumb != null) {
@@ -371,16 +376,18 @@ private fun GlassProfileBody(who: Who, isOverlay: Boolean, onBack: (() -> Unit)?
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.size(58.dp).clip(RoundedCornerShape(12.dp))
                             )
+                        } else {
+                            Box(Modifier.size(10.dp).clip(CircleShape).background(tc.solid))
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            GlassText(p.title.ifBlank { p.headline }, 14.5.sp, FontWeight.Medium, GlassColors.text, maxLines = 1)
+                            GlassText(p.title.ifBlank { p.headline }, 15.5.sp, FontWeight.Bold, GlassColors.text, maxLines = 1, serif = true)
                             if (p.subject.isNotBlank() && p.subject != p.title) {
-                                GlassText(p.subject, 12.5.sp, FontWeight.Normal, GlassColors.textSub, maxLines = 2)
+                                GlassText(p.subject, 12.5.sp, FontWeight.Normal, GlassColors.textSub, maxLines = 2, serif = true)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 GlassText(agoShort(p.createdMs), 11.sp, FontWeight.Normal, GlassColors.textMuted)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    GlassIcon(Icons.Rounded.Favorite, GlassColors.accent, 11.5.dp)
+                                    GlassIcon(Icons.Rounded.Favorite, GlassColors.coral, 11.5.dp)
                                     Spacer(Modifier.width(3.dp))
                                     GlassText(p.likes.toString(), 11.sp, FontWeight.Normal, GlassColors.textMuted)
                                 }
@@ -399,10 +406,10 @@ private fun GlassProfileBody(who: Who, isOverlay: Boolean, onBack: (() -> Unit)?
 }
 
 @Composable
-private fun GlassStatCell(value: String, label: String) {
+private fun GlassStatCell(value: String, label: String, color: Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        GlassText(value, 18.sp, FontWeight.SemiBold, GlassColors.text)
-        GlassText(label, 12.sp, FontWeight.Normal, GlassColors.textSub)
+        GlassText(value, 19.sp, FontWeight.Bold, color, serif = true)
+        GlassText(label, 11.5.sp, FontWeight.Normal, GlassColors.textSub, serif = true)
     }
 }
 
@@ -419,8 +426,8 @@ private fun GlassActionTile(
             .height(54.dp)
             .glassPress(scaleTo = 0.95f, onClick = onClick)
             .clip(RoundedCornerShape(14.dp))
-            .background(GlassColors.surfaceSubtle)
-            .border(0.5.dp, GlassColors.hairline, RoundedCornerShape(14.dp)),
+            .background(GlassColors.pillNeutral)
+            .border(0.6.dp, GlassColors.hairline, RoundedCornerShape(14.dp)),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -455,6 +462,8 @@ fun GlassEditProfileSheet() {
         var passMsg by remember { mutableStateOf<String?>(null) }
         var passBusy by remember { mutableStateOf(false) }
 
+        BackHandler(enabled = true) { if (!busy && !passBusy) App.editingProfile = false }
+
         val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
             if (uri != null) App.changeAvatarFromUri(uri)
         }
@@ -477,7 +486,7 @@ fun GlassEditProfileSheet() {
                     .animateEnterExit(slideInVertically { it / 2 }, slideOutVertically { it / 2 }),
                 corner = 28.dp,
                 strong = true,
-                elevation = 16.dp,
+                elevation = 14.dp,
                 contentPadding = PaddingValues(20.dp)
             ) {
                 Column(
@@ -485,19 +494,19 @@ fun GlassEditProfileSheet() {
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        GlassText("Edit Profile", 19.sp, FontWeight.SemiBold, GlassColors.text, modifier = Modifier.weight(1f))
-                        GlassCircleButton(Icons.Rounded.Close, size = 34.dp, iconSize = 17.dp, tint = GlassColors.textSub) {
+                        GlassText("Edit Profile", 21.sp, FontWeight.Bold, GlassColors.text, serif = true, modifier = Modifier.weight(1f))
+                        GlassCircleButton(Icons.Rounded.Close, size = 34.dp, iconSize = 17.dp) {
                             if (!busy) App.editingProfile = false
                         }
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         GlassAvatar(url = me.avatarUrl, fallbackKey = me.email, size = 54.dp)
-                        GlassPill(onClick = { pickAvatar.launch("image/*") }) {
+                        GlassPill(tint = GlassColors.blueSoft, borderColor = GlassColors.accentBorder, onClick = { pickAvatar.launch("image/*") }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                GlassIcon(Icons.Rounded.CameraAlt, GlassColors.accent, 15.dp)
+                                GlassIcon(Icons.Rounded.CameraAlt, GlassColors.blueInk, 15.dp)
                                 Spacer(Modifier.width(6.dp))
-                                GlassText("Change photo", 13.sp, FontWeight.Medium, GlassColors.text)
+                                GlassText("Change photo", 13.sp, FontWeight.SemiBold, GlassColors.blueInk)
                             }
                         }
                     }
@@ -527,10 +536,10 @@ fun GlassEditProfileSheet() {
                     )
 
                     Spacer(Modifier.height(4.dp))
-                    Box(Modifier.fillMaxWidth().height(0.5.dp).background(GlassColors.hairline))
+                    Box(Modifier.fillMaxWidth().height(0.6.dp).background(GlassColors.hairline))
                     Spacer(Modifier.height(2.dp))
 
-                    GlassText("Change password", 14.sp, FontWeight.SemiBold, GlassColors.text)
+                    GlassText("Change password", 15.sp, FontWeight.Bold, GlassColors.text, serif = true)
                     GlassInput(
                         oldPass, { oldPass = it; passMsg = null }, "Current password",
                         leading = Icons.Rounded.Lock,
@@ -542,7 +551,7 @@ fun GlassEditProfileSheet() {
                         visualTransformation = PasswordVisualTransformation()
                     )
                     if (passMsg != null) {
-                        GlassText(passMsg ?: "", 12.5.sp, FontWeight.Medium, GlassColors.accent)
+                        GlassText(passMsg ?: "", 12.5.sp, FontWeight.Medium, GlassColors.blueInk)
                     }
                     GlassPill(
                         modifier = Modifier.fillMaxWidth().height(44.dp),
@@ -560,7 +569,7 @@ fun GlassEditProfileSheet() {
                             }
                         }
                     ) {
-                        if (passBusy) GlassSpinner(size = 17.dp, color = GlassColors.accent)
+                        if (passBusy) GlassSpinner(size = 17.dp, color = GlassColors.blue)
                         else GlassText("Update password", 13.5.sp, FontWeight.Medium, GlassColors.text)
                     }
                 }

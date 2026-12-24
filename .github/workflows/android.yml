@@ -38,11 +38,9 @@ jobs:
           tag_name: android-build-${{ github.run_number }}
           name: Xcluice app build ${{ github.run_number }}
           body: |
-            - Minimal Apple-style Soft Rose / Blush frosted glass UI (Soft Light pearl default + Soft Charcoal dark mode)
-            - Static whisper-soft ambient tint backdrop, 0.5dp hairline borders, and gentle diffuse shadows
-            - Floating pearl capsule navigation bar with muted soft-rose sliding pill
-            - Flat muted blush outgoing bubbles, crisp frosted white incoming bubbles, and clean media viewer chrome
-            - Full dynamic light/dark status bar and navigation bar icon switching
+            - Editorial frosted glass redesign matching reference: warm cream-to-mist canvas, serif titles, uppercase kickers, and Sky Blue / Emerald Green / Warm Coral accents
+            - Feed summary stats card, colored dot post cards with pastel badges & solid pill action buttons, + New Post sky pill, and soft blue active capsule nav
+            - Complete Android Back button navigation across the whole app (dialogs, lightbox, photo preview, sheets, menus, selection, recording, replies, threads, viewers, profile overlay, search, and tab history)
           files: |
             Xcluice.apk
       - name: Collect errors

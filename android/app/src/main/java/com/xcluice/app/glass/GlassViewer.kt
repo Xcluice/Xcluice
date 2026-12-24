@@ -86,6 +86,7 @@ fun GlassPostViewer() {
         modifier = Modifier.fillMaxSize().zIndex(20f)
     ) {
         if (post == null) return@AnimatedVisibility
+        androidx.activity.compose.BackHandler(enabled = true) { App.viewing = null }
         val ctx = LocalContext.current
         val live = App.posts.firstOrNull { it.id == post.id } ?: post
         val liked = live.id in App.liked
@@ -279,14 +280,14 @@ fun GlassPostViewer() {
                 if (canEdit) {
                     MediaCircleButton(
                         icon = Icons.Rounded.PushPin,
-                        tint = if (live.pinned) Color(0xFFE096AB) else GlassColors.mediaText
+                        tint = if (live.pinned) Color(0xFF6AB4E8) else GlassColors.mediaText
                     ) { App.togglePin(live) }
                     MediaCircleButton(Icons.Rounded.Edit) {
                         App.viewing = null; App.editing = live; App.composing = true
                     }
                     MediaCircleButton(
                         icon = Icons.Rounded.DeleteOutline,
-                        tint = Color(0xFFF299A7)
+                        tint = Color(0xFFEA8B8B)
                     ) {
                         App.ask("Delete this post?", "Delete", true) { App.deletePost(live) }
                     }
@@ -307,23 +308,23 @@ fun GlassPostViewer() {
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (live.title.isNotBlank()) {
-                        GlassText(live.title, 15.sp, FontWeight.SemiBold, GlassColors.mediaText, maxLines = 2)
+                        GlassText(live.title, 16.sp, FontWeight.Bold, GlassColors.mediaText, maxLines = 2, serif = true)
                     }
                     if (live.subject.isNotBlank() && live.subject != live.title) {
-                        GlassText(live.subject, 13.sp, FontWeight.Normal, GlassColors.mediaText.copy(0.76f), maxLines = 3)
+                        GlassText(live.subject, 13.sp, FontWeight.Normal, GlassColors.mediaText.copy(0.76f), maxLines = 3, serif = true)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
                             Modifier
                                 .clip(CircleShape)
-                                .background(if (liked) Color(0x40E096AB) else Color.White.copy(0.12f))
+                                .background(if (liked) Color(0x40E49164) else Color.White.copy(0.12f))
                                 .clickable { App.toggleLike(live) }
                                 .padding(horizontal = 11.dp, vertical = 5.5.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             GlassIcon(
                                 if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                if (liked) Color(0xFFE096AB) else GlassColors.mediaText,
+                                if (liked) Color(0xFFE49164) else GlassColors.mediaText,
                                 15.dp
                             )
                             Spacer(Modifier.width(5.dp))

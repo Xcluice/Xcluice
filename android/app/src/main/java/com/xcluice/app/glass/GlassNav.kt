@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChatBubble
-import androidx.compose.material.icons.rounded.DynamicFeed
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,7 +36,10 @@ import androidx.compose.ui.unit.sp
 import com.xcluice.app.state.App
 
 @Composable
-fun GlassBottomNav(modifier: Modifier = Modifier) {
+fun GlassBottomNav(
+    onSelectTab: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
     val me = App.user?.id
     val unread = if (me == null) 0 else App.chatUsers.count { u ->
         if (u.uid == me || App.isBlockedEither(u.uid)) false
@@ -47,7 +50,7 @@ fun GlassBottomNav(modifier: Modifier = Modifier) {
     }
 
     val items = listOf(
-        Triple("Feed", Icons.Rounded.DynamicFeed, 0),
+        Triple("Feed", Icons.Rounded.Home, 0),
         Triple("Chat", Icons.Rounded.ChatBubble, unread),
         Triple("Profile", Icons.Rounded.Person, 0)
     )
@@ -56,15 +59,15 @@ fun GlassBottomNav(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 28.dp, vertical = 14.dp),
+            .padding(horizontal = 24.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center
     ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp)
-                .liquidGlass(shape = CircleShape, strong = true, elevation = 10.dp, borderWidth = 0.5.dp)
-                .padding(4.dp)
+                .height(62.dp)
+                .liquidGlass(shape = CircleShape, strong = true, elevation = 8.dp, borderWidth = 0.75.dp)
+                .padding(5.dp)
         ) {
             val slotW = maxWidth / items.size
             val thumbOffset by animateDpAsState(
@@ -73,14 +76,14 @@ fun GlassBottomNav(modifier: Modifier = Modifier) {
                 label = "navThumb"
             )
 
-            // Soft muted rose sliding capsule pill
+            // Reference-style soft sky-blue active pill
             Box(
                 Modifier
                     .offset(x = thumbOffset)
                     .width(slotW)
                     .fillMaxHeight()
                     .clip(CircleShape)
-                    .background(GlassColors.accentSoft)
+                    .background(GlassColors.blueSoft)
                     .border(0.5.dp, GlassColors.accentBorder, CircleShape)
             )
 
@@ -88,7 +91,7 @@ fun GlassBottomNav(modifier: Modifier = Modifier) {
                 items.forEachIndexed { idx, (label, icon, badge) ->
                     val selected = App.tab == idx
                     val tint by animateColorAsState(
-                        if (selected) GlassColors.accent else GlassColors.textMuted,
+                        if (selected) GlassColors.blue else GlassColors.textSub,
                         tween(180),
                         label = "nt$idx"
                     )
@@ -98,7 +101,7 @@ fun GlassBottomNav(modifier: Modifier = Modifier) {
                             .fillMaxHeight()
                             .glassPress(scaleTo = 0.94f) {
                                 if (App.tab == 1 && idx == 1 && App.thread != null) App.closeThread()
-                                App.tab = idx
+                                onSelectTab(idx)
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -115,7 +118,7 @@ fun GlassBottomNav(modifier: Modifier = Modifier) {
                                             .offset(x = 8.dp, y = (-4).dp)
                                             .height(15.dp)
                                             .clip(CircleShape)
-                                            .background(GlassColors.accent)
+                                            .background(GlassColors.coral)
                                             .padding(horizontal = 4.5.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -131,7 +134,7 @@ fun GlassBottomNav(modifier: Modifier = Modifier) {
                             Spacer(Modifier.height(1.5.dp))
                             GlassText(
                                 label,
-                                10.sp,
+                                10.5.sp,
                                 if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                 tint
                             )

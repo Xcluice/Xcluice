@@ -7,10 +7,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,11 +34,11 @@ fun GlassIntro(onDone: () -> Unit) {
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         shown = true
-        delay(1050)
+        delay(1000)
         onDone()
     }
-    val sc by animateFloatAsState(if (shown) 1f else 0.92f, tween(520, easing = LiquidEase), label = "sc")
-    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(450, easing = LiquidEase), label = "al")
+    val sc by animateFloatAsState(if (shown) 1f else 0.92f, tween(500, easing = LiquidEase), label = "sc")
+    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(420, easing = LiquidEase), label = "al")
 
     GlassBackdrop {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -47,20 +49,26 @@ fun GlassIntro(onDone: () -> Unit) {
             ) {
                 Box(
                     Modifier
-                        .size(84.dp)
-                        .liquidGlass(shape = RoundedCornerShape(26.dp), strong = true, elevation = 6.dp)
-                        .background(GlassColors.accentSoft, RoundedCornerShape(26.dp))
-                        .border(0.5.dp, GlassColors.accentBorder, RoundedCornerShape(26.dp)),
+                        .size(82.dp)
+                        .liquidGlass(shape = RoundedCornerShape(26.dp), strong = true, elevation = 5.dp)
+                        .background(GlassColors.blueSoft, RoundedCornerShape(26.dp))
+                        .border(0.6.dp, GlassColors.accentBorder, RoundedCornerShape(26.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    GlassText("X", 40.sp, FontWeight.SemiBold, GlassColors.accent)
+                    GlassText("X", 38.sp, FontWeight.Bold, GlassColors.blue, serif = true)
                 }
-                Spacer(Modifier.height(20.dp))
-                GlassText("Xcluice", 28.sp, FontWeight.SemiBold, GlassColors.text)
+                Spacer(Modifier.height(18.dp))
+                GlassKicker("Community · Notes · Chat")
                 Spacer(Modifier.height(4.dp))
-                GlassText("Feed · Stories · Chat", 13.5.sp, FontWeight.Normal, GlassColors.textSub)
-                Spacer(Modifier.height(26.dp))
-                GlassSpinner(size = 20.dp, stroke = 2.dp, color = GlassColors.accent)
+                GlassText("Xcluice", 30.sp, FontWeight.Bold, GlassColors.text, serif = true)
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(GlassColors.blue))
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(GlassColors.green))
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(GlassColors.coral))
+                }
+                Spacer(Modifier.height(22.dp))
+                GlassSpinner(size = 20.dp, stroke = 2.dp, color = GlassColors.blue)
             }
         }
     }

@@ -95,6 +95,8 @@ fun GlassPostSheet() {
             App.editing = null
         }
 
+        androidx.activity.compose.BackHandler(enabled = true) { close() }
+
         Box(
             Modifier
                 .fillMaxSize()
@@ -126,7 +128,7 @@ fun GlassPostSheet() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         GlassText(
                             if (editing != null) "Edit Post" else "Create Post",
-                            19.sp, FontWeight.SemiBold, GlassColors.text,
+                            21.sp, FontWeight.Bold, GlassColors.text, serif = true,
                             modifier = Modifier.weight(1f)
                         )
                         GlassCircleButton(
