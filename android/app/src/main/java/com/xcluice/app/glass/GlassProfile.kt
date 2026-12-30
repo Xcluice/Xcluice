@@ -92,31 +92,6 @@ import com.xcluice.app.state.App
 import kotlinx.coroutines.launch
 
 @Composable
-fun GlassProfileTab() {
-    val me = App.user
-    if (me == null) {
-        Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.Center) {
-            GlassCard(
-                modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth(),
-                corner = 26.dp,
-                strong = true,
-                contentPadding = PaddingValues(20.dp)
-            ) {
-                GlassEmptyState(
-                    icon = Icons.Rounded.Person,
-                    title = "Guest mode",
-                    subtitle = "Sign in to manage your profile, follow creators, and post updates.",
-                    actionLabel = "Sign in",
-                    onAction = { App.signOut() }
-                )
-            }
-        }
-        return
-    }
-    GlassProfileBody(who = Who(me.displayName, me.email, me.avatarUrl, me.id), isOverlay = false, onBack = null)
-}
-
-@Composable
 fun GlassProfileOverlay() {
     val target = App.profile
     AnimatedVisibility(
@@ -166,7 +141,7 @@ private fun GlassProfileBody(who: Who, isOverlay: Boolean, onBack: (() -> Unit)?
     fun shareProfile() {
         val url = "${Cfg.SITE}/#profile-${resolved.id}"
         val i = Intent(Intent.ACTION_SEND).setType("text/plain")
-            .putExtra(Intent.EXTRA_TEXT, "Check out ${resolved.name.ifBlank { resolved.username }} on Xcluice: $url")
+            .putExtra(Intent.EXTRA_TEXT, "Check out ${resolved.name.ifBlank { resolved.username }} on Xchat: $url")
         runCatching { ctx.startActivity(Intent.createChooser(i, "Share profile")) }
     }
 
@@ -305,7 +280,7 @@ private fun GlassProfileBody(who: Who, isOverlay: Boolean, onBack: (() -> Unit)?
                                 Modifier.weight(1f)
                             ) { GlassTheme.toggle(ctx) }
                             GlassActionTile(Icons.Rounded.Logout, "Sign out", Modifier.weight(1f), color = GlassColors.danger) {
-                                App.ask("Sign out of Xcluice?", "Sign out", true) { App.signOut() }
+                                App.ask("Sign out of Xchat?", "Sign out", true) { App.signOut() }
                             }
                         }
                     } else if (resolved.id.isNotBlank()) {
@@ -323,7 +298,8 @@ private fun GlassProfileBody(who: Who, isOverlay: Boolean, onBack: (() -> Unit)?
                                 val cu = App.chatUsers.firstOrNull { it.uid == resolved.id }
                                     ?: ChatUser(resolved.id, resolved.name, resolved.email, resolved.photo, null)
                                 App.profile = null
-                                App.tab = 1
+                                App.tab = 0
+                                App.channelOpen = false
                                 App.openThread(cu)
                             }
                             GlassActionTile(Icons.Rounded.Share, "Share", Modifier.weight(0.9f)) { shareProfile() }
@@ -363,7 +339,7 @@ private fun GlassProfileBody(who: Who, isOverlay: Boolean, onBack: (() -> Unit)?
                 val tc = GlassColors.tone(tone)
                 val thumb = p.thumbUrl?.takeIf { it.isNotBlank() } ?: p.fileUrl.takeIf { isImageUrl(it) }
                 GlassCard(
-                    modifier = Modifier.fillMaxWidth().glassPress(scaleTo = 0.99f) { App.open(p, ctx) },
+                    modifier = Modifier.fillMaxWidth().glassPress(scaleTo = 0.99f, shape = RoundedCornerShape(22.dp)) { App.open(p, ctx) },
                     corner = 22.dp,
                     elevation = 1.5.dp,
                     contentPadding = PaddingValues(13.dp)
@@ -424,7 +400,7 @@ private fun GlassActionTile(
     Column(
         modifier = modifier
             .height(54.dp)
-            .glassPress(scaleTo = 0.95f, onClick = onClick)
+            .glassPress(scaleTo = 0.95f, shape = RoundedCornerShape(14.dp), onClick = onClick)
             .clip(RoundedCornerShape(14.dp))
             .background(GlassColors.pillNeutral)
             .border(0.6.dp, GlassColors.hairline, RoundedCornerShape(14.dp)),
@@ -455,6 +431,7 @@ fun GlassEditProfileSheet() {
         var bio by remember(show) { mutableStateOf(prof?.bio ?: "") }
         var site by remember(show) { mutableStateOf(prof?.website ?: "") }
         var msg by remember { mutableStateOf<String?>(null) }
+        var phone by remember(show) { mutableStateOf(App.phone) }
         var busy by remember { mutableStateOf(false) }
 
         var oldPass by remember { mutableStateOf("") }
@@ -515,6 +492,7 @@ fun GlassEditProfileSheet() {
                     GlassInput(username, { username = it }, "Username", leading = Icons.Rounded.AlternateEmail)
                     GlassInput(bio, { bio = it }, "Bio", singleLine = false, maxLines = 3, minHeight = 74.dp)
                     GlassInput(site, { site = it }, "Website (https://…)", leading = Icons.Rounded.Link)
+                    GlassInput(phone, { phone = it.take(20) }, "Mobile (kept on this phone only)")
 
                     if (msg != null) {
                         GlassText(msg ?: "", 13.sp, FontWeight.Medium, GlassColors.danger)
@@ -528,6 +506,7 @@ fun GlassEditProfileSheet() {
                         onClick = {
                             if (busy) return@GlassPrimaryButton
                             busy = true; msg = null
+                            App.savePhone(phone.trim())
                             App.saveProfile(name.trim(), username.trim().lowercase(), bio.trim(), site.trim()) { err ->
                                 busy = false
                                 if (err != null) msg = err else App.editingProfile = false

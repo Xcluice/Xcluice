@@ -97,7 +97,7 @@ fun GlassUpdateGate() {
                     )
                     Spacer(Modifier.height(6.dp))
                     GlassText(
-                        App.updateMsg.ifBlank { "A newer version of Xcluice is ready. Update now to continue." },
+                        App.updateMsg.ifBlank { "A newer version of Xchat is ready. Update now to continue." },
                         13.5.sp,
                         FontWeight.Normal,
                         GlassColors.textSub,
@@ -195,7 +195,7 @@ fun GlassUpdateBanner(modifier: Modifier = Modifier) {
                 }
                 Column(Modifier.weight(1f)) {
                     GlassText("Build ${App.newBuild} available", 13.5.sp, FontWeight.SemiBold, GlassColors.text)
-                    GlassText("Tap to update Xcluice", 12.sp, FontWeight.Normal, GlassColors.textSub)
+                    GlassText("Tap to update Xchat", 12.sp, FontWeight.Normal, GlassColors.textSub)
                 }
                 GlassPill(
                     tint = GlassColors.blueSoft,

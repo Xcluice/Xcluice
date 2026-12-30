@@ -14,6 +14,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material.ripple.rememberRipple
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -73,49 +74,23 @@ import coil.request.ImageRequest
 import com.xcluice.app.data.defAvatar
 import com.xcluice.app.state.App
 
-/**
- * Milky frosted cream glass surface matching the reference cards:
- * warm translucent fill, crisp subtle border, soft top gleam, gentle shadow.
- */
+/** Flat rounded surface. */
 fun Modifier.liquidGlass(
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(16.dp),
     strong: Boolean = false,
     tint: Color? = null,
-    elevation: Dp = 3.dp,
-    borderWidth: Dp = 0.75.dp
+    elevation: Dp = 0.dp,
+    borderWidth: Dp = 0.dp
 ): Modifier = composed {
-    val fillTop = tint ?: if (strong) GlassColors.surfaceStrongTop else GlassColors.surfaceTop
-    val fillBottom = tint?.copy(alpha = (tint.alpha * 0.90f).coerceIn(0f, 1f))
-        ?: if (strong) GlassColors.surfaceStrongBottom else GlassColors.surfaceBottom
-    val borderColor = if (GlassTheme.dark) {
-        if (strong) GlassColors.hairlineStrong else GlassColors.hairline
-    } else {
-        if (strong) Color(0xCCFFFFFF) else Color(0x99FFFFFF)
-    }
-    val outerHair = if (GlassTheme.dark) Color.Transparent else GlassColors.hairline
-    val shadowColor = if (GlassTheme.dark) Color(0x36000000) else Color(0x0E2B241C)
-    val gleam = GlassColors.topGleam
-
-    this
-        .shadow(elevation = elevation, shape = shape, ambientColor = shadowColor, spotColor = shadowColor)
-        .clip(shape)
-        .background(Brush.verticalGradient(listOf(fillTop, fillBottom)), shape)
-        .drawWithContent {
-            drawContent()
-            drawLine(
-                brush = Brush.horizontalGradient(listOf(Color.Transparent, gleam, Color.Transparent)),
-                start = Offset(size.width * 0.08f, 0.75.dp.toPx()),
-                end = Offset(size.width * 0.92f, 0.75.dp.toPx()),
-                strokeWidth = 0.7.dp.toPx()
-            )
-        }
-        .border(width = borderWidth, color = borderColor, shape = shape)
-        .then(if (!GlassTheme.dark) Modifier.border(0.5.dp, outerHair, shape) else Modifier)
+    val fill = tint ?: if (strong) GlassColors.surfaceStrongTop else GlassColors.surfaceTop
+    this.clip(shape).background(fill, shape)
 }
 
+/** Press: small spring squeeze plus a ripple clipped to [shape]. */
 fun Modifier.glassPress(
     enabled: Boolean = true,
     scaleTo: Float = 0.97f,
+    shape: Shape = CircleShape,
     onClick: () -> Unit
 ): Modifier = composed {
     val source = remember { MutableInteractionSource() }
@@ -127,7 +102,8 @@ fun Modifier.glassPress(
     )
     this
         .graphicsLayer { scaleX = sc; scaleY = sc }
-        .clickable(enabled = enabled, interactionSource = source, indication = null, onClick = onClick)
+        .clip(shape)
+        .clickable(enabled = enabled, interactionSource = source, indication = rememberRipple(color = GlassColors.text), onClick = onClick)
 }
 
 @Composable
@@ -152,7 +128,7 @@ fun GlassText(
             color = color,
             fontSize = size,
             fontWeight = weight,
-            fontFamily = if (serif) FontFamily.Serif else FontFamily.SansSerif,
+            fontFamily = FontFamily.SansSerif,
             textAlign = align,
             letterSpacing = letterSpacing,
             lineHeight = if (lineHeight != TextUnit.Unspecified) lineHeight else size * 1.32f

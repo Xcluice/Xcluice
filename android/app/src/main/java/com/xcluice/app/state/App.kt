@@ -54,6 +54,17 @@ object App {
     var user by mutableStateOf<User?>(null)
     var guest by mutableStateOf(false)
     var tab by mutableIntStateOf(0)
+    var channelOpen by mutableStateOf(false)
+    var syncing by mutableStateOf(false)
+    var archived by mutableStateOf<Set<Long>>(emptySet())
+        private set
+    var phone by mutableStateOf("")
+        private set
+    fun toggleArchive(id: Long) {
+        archived = if (id in archived) archived - id else archived + id
+        cache.edit().putStringSet("archived", archived.map { it.toString() }.toSet()).apply()
+    }
+    fun savePhone(v: String) { phone = v; cache.edit().putString("phone_${user?.id}", v).apply() }
     var viewing by mutableStateOf<Post?>(null)
     var composing by mutableStateOf(false)
     var tick by mutableLongStateOf(0L)
@@ -150,7 +161,9 @@ object App {
         val now = System.currentTimeMillis()
         if (now - prefs.getLong("rel_chk", 0L) < 5 * 60_000L) return
         scope.launch {
-            val info = Api.latestRelease() ?: return@launch
+            var tag: String? = null
+            val info = Api.latestRelease(prefs.getString("rel_etag", null)) { tag = it } ?: return@launch
+            tag?.let { prefs.edit().putString("rel_etag", it).apply() }
             prefs.edit().putLong("rel_chk", System.currentTimeMillis()).putInt("rel_n", info.build).putString("rel_notes", info.notes).apply()
             applyRelease(info.build, info.notes)
         }
@@ -164,7 +177,7 @@ object App {
         relForce = newBuild > 0
         if (relForce) {
             updateUrl = newBuildUrl()
-            updateMsg = "A new version of Xcluice is required to continue. Update now to keep chatting and posting."
+            updateMsg = "A new version of Xchat is required to continue. Update now to keep chatting and posting."
             updateNotes = notes
         }
         updateRequired = supaForce || relForce
@@ -250,10 +263,11 @@ object App {
         if (!cache.contains("moved")) { cache.edit().apply { for (k in listOf("c_users","c_msgs","c_posts","outbox","blocks")) prefs.getString(k, null)?.let { putString(k, it) }; putBoolean("moved", true) }.apply() }
         migrateLegacyPrefs(appCtx)
         inited = true
+        archived = cache.getStringSet("archived", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
         runCatching { val a = JSONArray(prefs.getString("seen", "[]")); seen = (0 until a.length()).map { a.getLong(it) }.toSet() }
         // sessions from a previous backend (e.g. the old Sydney project) are invalid here: force a fresh sign-in
         if (prefs.getString("backend", null) != Cfg.SB) {
-            prefs.edit().remove("access").remove("refresh").remove("exp").remove("user").remove("rel_chk").putString("backend", Cfg.SB).apply()
+            prefs.edit().remove("access").remove("refresh").remove("exp").remove("user").remove("rel_chk").remove("rel_etag").putString("backend", Cfg.SB).apply()
             cache.edit().clear().apply()
         }
         runCatching {
@@ -303,7 +317,9 @@ object App {
                 if (fresh != null) { saveUser(fresh) }
                 else if (Api.token == null) { user = null }
             }
-            bootData()
+            if (user != null) phone = cache.getString("phone_${user?.id}", "") ?: ""
+            syncing = true
+            try { bootData() } finally { syncing = false }
         }
     }
 
@@ -313,6 +329,7 @@ object App {
 
     private fun saveUser(u: User) {
         user = u
+        phone = cache.getString("phone_${u.id}", "") ?: ""
         prefs.edit().putString("user", JSONObject().put("id", u.id).put("username", u.username).put("email", u.email)
             .put("displayName", u.displayName).put("avatarUrl", u.avatarUrl ?: JSONObject.NULL).put("verified", u.verified).put("role", u.role).toString()).apply()
     }
@@ -437,7 +454,7 @@ object App {
         com.xcluice.app.data.Push.unregister()
         com.xcluice.app.data.Fcm.unregister()
         scope.launch { Api.clearSession(); saveSession() }
-        user = null; guest = false; thread = null; tab = 0
+        user = null; guest = false; thread = null; tab = 0; channelOpen = false; phone = ""
         messages = emptyList(); reactions = emptyList(); chatUsers = emptyList(); chatUsersLoaded = false
         blocked = emptySet(); blockedBy = emptySet(); blockedAt = emptyMap(); blockedByReadable = false
         cache.edit().remove("c_users").remove("c_msgs").remove("blocks").remove("blocks_at").remove("blocked_by").apply()
@@ -526,6 +543,8 @@ object App {
         if (firstOpen) { firstOpen = false; return }
         if (!ready) return
         scope.launch {
+            syncing = true
+            try { coroutineScope {
             launch { loadPosts() }
             loadSocial()
             if (user != null) {
@@ -534,6 +553,7 @@ object App {
                 launch { fetchUsers() }
                 launch { user?.let { Api.presence(it) } }
             }
+            } } finally { syncing = false }
         }
     }
 

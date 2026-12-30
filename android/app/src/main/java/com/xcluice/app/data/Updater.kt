@@ -156,7 +156,7 @@ object Updater {
     fun start(ctx: Context, url: String) {
         val app = ctx.applicationContext
         if (android.os.Build.VERSION.SDK_INT >= 26 && !app.packageManager.canRequestPackageInstalls()) {
-            reportError("Allow Xcluice to install updates, then tap Update again")
+            reportError("Allow Xchat to install updates, then tap Update again")
             runCatching {
                 app.startActivity(
                     Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + app.packageName))

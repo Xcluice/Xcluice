@@ -239,7 +239,7 @@ fun GlassChatThreadScreen(peer: ChatUser) {
         editRef.value?.setText("")
     }
 
-    val threadOnTop = App.tab == 1 && App.profile == null && App.viewing == null &&
+    val threadOnTop = App.profile == null && App.viewing == null &&
         !App.composing && !App.editingProfile && App.storyQueue == null &&
         App.storyDraft == null && App.confirm == null
 
@@ -612,7 +612,7 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                 contentAlignment = Alignment.BottomCenter
             ) {
                 GlassCard(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp).navigationBarsPadding().clickable(enabled = false) {},
+                    modifier = Modifier.fillMaxWidth().padding(16.dp).navigationBarsPadding().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {},
                     corner = 24.dp,
                     strong = true,
                     elevation = 16.dp,
@@ -677,7 +677,7 @@ fun GlassChatThreadScreen(peer: ChatUser) {
                             }
                         }
                         GlassCard(
-                            modifier = Modifier.fillMaxWidth().clickable(enabled = false) {},
+                            modifier = Modifier.fillMaxWidth().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {},
                             corner = 24.dp,
                             strong = true,
                             elevation = 16.dp,

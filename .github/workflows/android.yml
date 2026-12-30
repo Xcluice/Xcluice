@@ -52,12 +52,14 @@ jobs:
           PY="$RUNNER_TEMP/patch-venv/bin/python"
           mkdir -p "$RUNNER_TEMP/prev"
           echo "[]" > "$RUNNER_TEMP/entries.json"
-          TAGS=$(gh release list -R "${{ github.repository }}" --limit 15 --json tagName --jq '.[] | select(.tagName | startswith("android-build-")) | .tagName' | head -n 3)
+          TAGS=$(gh release list -R "${{ github.repository }}" --limit 30 --json tagName --jq '.[] | select(.tagName | startswith("android-build-")) | .tagName' | head -n 4)
+          XARGS=""
           for TAG in $TAGS; do
             PREV_NUM=${TAG#android-build-}
             [ "$PREV_NUM" = "$CUR_BUILD" ] && continue
             DEST="$RUNNER_TEMP/prev/${TAG}.apk"
             if gh release download "$TAG" -R "${{ github.repository }}" --pattern "Xcluice.apk" --output "$DEST" 2>/dev/null; then
+              XARGS="$XARGS $TAG=$DEST"
               PFILE="patch-from-${PREV_NUM}.xpt1"
               if "$PY" android/tools/make_patch.py "$DEST" Xcluice.apk "$PFILE"; then
                 "$PY" android/tools/build_patch_manifest.py add "$DEST" "$PFILE" "$PREV_NUM" "$RUNNER_TEMP/entries.json"
@@ -65,22 +67,26 @@ jobs:
             fi
           done
           "$PY" android/tools/build_patch_manifest.py write "$CUR_BUILD" Xcluice.apk "$RUNNER_TEMP/entries.json" patch-manifest.json
-          ls -lh Xcluice.apk patch-manifest.json patch-from-*.xpt1 2>/dev/null || true
+          "$PY" android/tools/make_xpatch.py Xcluice.apk "android-build-$CUR_BUILD" . $XARGS
+          ls -lh Xcluice.apk patch-manifest.json delta-manifest.json patch-from-*.xpt1 *.xpatch 2>/dev/null || true
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-build-${{ github.run_number }}
-          name: Xcluice app build ${{ github.run_number }}
+          name: Xchat build ${{ github.run_number }}
           fail_on_unmatched_files: false
           body: |
-            - KB-sized XPT1 binary delta updates wired into in-app Updater (normalized uncompressed DEX + zipalign + apksigner + make_patch.py + patch-manifest.json, full APK fallback)
-            - Interactive Blocked Users sheet with one-tap Unblock
-            - Removed fake blue double-ticks (shows honest clock for pending, single check for sent)
-            - Editorial cream-pastel frosted glass UI with full Android Back navigation
+            - Xcluice is now Xchat, with a new icon and a redesigned Chats, Contacts, Settings and Profile
+            - Ripple taps, round buttons and new motion
+            - Fixed taps inside pop-up sheets closing them, and the light flash on launch
+            - Needs Android 11 or newer (Android 8 to 10 are no longer supported)
+            - Smaller updates with smart patches
           files: |
             Xcluice.apk
             patch-manifest.json
             patch-from-*.xpt1
+            delta-manifest.json
+            *.xpatch
       - name: Collect errors
         if: failure()
         run: |

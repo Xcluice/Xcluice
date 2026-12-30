@@ -120,7 +120,7 @@ fun GlassAuthScreen() {
                 Spacer(Modifier.height(14.dp))
                 GlassKicker(if (mode == 0) "Welcome back" else "Get started")
                 Spacer(Modifier.height(4.dp))
-                GlassText("Xcluice", 28.sp, FontWeight.Bold, GlassColors.text, align = TextAlign.Center, serif = true)
+                GlassText("Xchat", 28.sp, FontWeight.Bold, GlassColors.text, align = TextAlign.Center, serif = true)
                 Spacer(Modifier.height(4.dp))
                 GlassText(
                     if (mode == 0) "Sign in to access posts, stories & chat."

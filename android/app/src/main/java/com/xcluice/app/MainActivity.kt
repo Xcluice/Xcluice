@@ -44,18 +44,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.xcluice.app.glass.GlassAuthScreen
 import com.xcluice.app.glass.GlassBackdrop
-import com.xcluice.app.glass.GlassBottomNav
-import com.xcluice.app.glass.GlassChatTab
 import com.xcluice.app.glass.GlassColors
 import com.xcluice.app.glass.GlassConfirmHost
 import com.xcluice.app.glass.GlassEditProfileSheet
-import com.xcluice.app.glass.GlassFeedTab
 import com.xcluice.app.glass.GlassIntro
 import com.xcluice.app.glass.GlassPill
 import com.xcluice.app.glass.GlassPostSheet
 import com.xcluice.app.glass.GlassPostViewer
 import com.xcluice.app.glass.GlassProfileOverlay
-import com.xcluice.app.glass.GlassProfileTab
 import com.xcluice.app.glass.GlassStoryComposer
 import com.xcluice.app.glass.GlassStoryViewer
 import com.xcluice.app.glass.GlassText
@@ -65,6 +61,13 @@ import com.xcluice.app.glass.GlassUpdateGate
 import com.xcluice.app.glass.GlassUploadBanner
 import com.xcluice.app.glass.LiquidEase
 import com.xcluice.app.state.App
+import com.xcluice.app.glass.XBottomNav
+import com.xcluice.app.glass.XChannelOverlay
+import com.xcluice.app.glass.XChatsTab
+import com.xcluice.app.glass.XContactsTab
+import com.xcluice.app.glass.XProfileTab
+import com.xcluice.app.glass.XSettingsTab
+import com.xcluice.app.glass.XThreadOverlay
 
 class MainActivity : ComponentActivity() {
     override fun onStart() {
@@ -94,7 +97,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(i: android.content.Intent) {
         super.onNewIntent(i)
-        if (i.hasExtra("tab")) App.tab = i.getIntExtra("tab", 0)
+        if (i.hasExtra("tab")) route(i.getIntExtra("tab", 0))
+    }
+
+    /** Notification extras: 0 = new post (channel), 1 = new message (chats). */
+    private fun route(n: Int) {
+        App.tab = 0
+        App.channelOpen = n == 0
+        if (n == 0) App.thread = null
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -112,7 +122,7 @@ class MainActivity : ComponentActivity() {
         ) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 11)
         }
-        App.tab = intent?.getIntExtra("tab", App.tab) ?: App.tab
+        if (savedInstanceState == null && intent?.hasExtra("tab") == true) route(intent.getIntExtra("tab", 0))
         if (App.user != null) com.xcluice.app.data.Push.start(applicationContext)
         askBatteryExemption()
         window.decorView.layoutDirection = android.view.View.LAYOUT_DIRECTION_LTR
@@ -127,7 +137,9 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                XcluiceGlassRoot()
+                CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides androidx.compose.material.ripple.rememberRipple()) {
+                    XcluiceGlassRoot()
+                }
             }
         }
     }
@@ -169,82 +181,49 @@ private fun XcluiceGlassRoot() {
 
 @Composable
 private fun GlassMainShell() {
-    GlassBackdrop {
+    val bg by androidx.compose.animation.animateColorAsState(
+        if (App.tab == 3) GlassColors.profileBg else GlassColors.bgTop, tween(260), label = "bg"
+    )
+    GlassBackdrop(color = bg) {
         Box(Modifier.fillMaxSize()) {
             val visited = remember { mutableStateListOf(App.tab) }
-            val tabHistory = remember { mutableStateListOf<Int>() }
-            var prevTab by remember { mutableStateOf(App.tab) }
-            var poppingTab by remember { mutableStateOf(false) }
-
             if (App.tab !in visited) visited.add(App.tab)
-            androidx.compose.runtime.LaunchedEffect(App.tab) {
-                if (poppingTab) {
-                    poppingTab = false
-                } else if (App.tab != prevTab) {
-                    tabHistory.remove(prevTab)
-                    tabHistory.add(prevTab)
-                }
-                prevTab = App.tab
-            }
-
-            fun selectTab(next: Int) {
-                if (next == App.tab) return
-                if (next == 0) {
-                    tabHistory.clear()
-                    poppingTab = true
-                }
-                App.tab = next
-            }
-
             val noOverlayOpen = App.profile == null && App.viewing == null && !App.composing &&
-                !App.editingProfile && App.storyQueue == null && App.storyDraft == null &&
-                App.confirm == null && !(App.tab == 1 && App.thread != null)
+                !App.editingProfile && App.storyQueue == null && App.storyDraft == null && App.confirm == null
 
-            androidx.activity.compose.BackHandler(enabled = noOverlayOpen && (tabHistory.isNotEmpty() || App.tab != 0)) {
-                poppingTab = true
-                App.tab = if (tabHistory.isNotEmpty()) tabHistory.removeAt(tabHistory.lastIndex) else 0
-            }
+            androidx.activity.compose.BackHandler(enabled = noOverlayOpen && App.tab != 0) { App.tab = 0 }
 
-            for (i in 0..2) {
+            for (i in 0..3) {
                 if (i !in visited) continue
                 val active = App.tab == i
-                val p by animateFloatAsState(if (active) 1f else 0f, tween(240, easing = LiquidEase), label = "tab$i")
-                val shiftDir = if (i < App.tab) -1f else if (i > App.tab) 1f else 0f
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .zIndex(if (active) 0f else -1f)
-                        .graphicsLayer {
-                            alpha = p
-                            val sc = 0.97f + 0.03f * p
-                            scaleX = sc; scaleY = sc
-                            translationX = shiftDir * (1f - p) * 20.dp.toPx()
-                        }
+                val p by animateFloatAsState(if (active) 1f else 0f, tween(260, easing = LiquidEase), label = "tab$i")
+                val dir = if (i < App.tab) -1f else 1f
+                if (active || p > 0f) Box(
+                    Modifier.fillMaxSize().zIndex(if (active) 0f else -1f).graphicsLayer {
+                        alpha = p
+                        translationX = dir * (1f - p) * 28.dp.toPx()
+                    }
                 ) {
                     when (i) {
-                        0 -> GlassFeedTab()
-                        1 -> GlassChatTab()
-                        else -> GlassProfileTab()
+                        0 -> XChatsTab()
+                        1 -> XContactsTab()
+                        2 -> XSettingsTab()
+                        else -> XProfileTab()
                     }
                 }
             }
 
-            val hideBar = App.tab == 1 && App.thread != null
-            val barOff by animateDpAsState(if (hideBar) 180.dp else 0.dp, spring(0.84f, 400f), label = "navOff")
-            GlassBottomNav(
-                onSelectTab = { selectTab(it) },
-                modifier = Modifier.align(Alignment.BottomCenter).offset(y = barOff)
-            )
+            XBottomNav(Modifier.align(Alignment.BottomCenter))
 
+            XChannelOverlay()
+            XThreadOverlay()
             GlassProfileOverlay()
             GlassPostViewer()
             GlassPostSheet()
             GlassEditProfileSheet()
             GlassStoryViewer()
             GlassStoryComposer()
-            Box(Modifier.fillMaxSize().zIndex(55f)) {
-                GlassConfirmHost()
-            }
+            Box(Modifier.fillMaxSize().zIndex(55f)) { GlassConfirmHost() }
             GlassUploadBanner(Modifier.align(Alignment.TopCenter).zIndex(35f))
         }
     }

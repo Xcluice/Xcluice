@@ -1,13 +1,13 @@
 <resources>
-    <style name="Theme.Xcluice" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#F3F0EA</item>
+    <style name="Theme.Xcluice" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#181818</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:colorBackground">#F3F0EA</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorBackground">#181818</item>
+        <item name="android:windowLightStatusBar">false</item>
         <item name="android:forceDarkAllowed">false</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
-        <item name="android:windowSplashScreenBackground">#F3F0EA</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">#F3F0EA</item>
+        <item name="android:windowSplashScreenBackground">#181818</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#181818</item>
     </style>
 </resources>

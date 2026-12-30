@@ -60,7 +60,7 @@ fun GlassIntro(onDone: () -> Unit) {
                 Spacer(Modifier.height(18.dp))
                 GlassKicker("Community · Notes · Chat")
                 Spacer(Modifier.height(4.dp))
-                GlassText("Xcluice", 30.sp, FontWeight.Bold, GlassColors.text, serif = true)
+                GlassText("Xchat", 30.sp, FontWeight.Bold, GlassColors.text, serif = true)
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(GlassColors.blue))

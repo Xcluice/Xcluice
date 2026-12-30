@@ -99,10 +99,10 @@ fun GlassFeedTab() {
     val noOverlayAbove = App.profile == null && App.viewing == null && !App.composing &&
         !App.editingProfile && App.storyQueue == null && App.storyDraft == null && App.confirm == null
 
-    BackHandler(enabled = App.tab == 0 && noOverlayAbove && menuPost != null) {
+    BackHandler(enabled = App.channelOpen && noOverlayAbove && menuPost != null) {
         menuPost = null
     }
-    BackHandler(enabled = App.tab == 0 && noOverlayAbove && menuPost == null && (searchOpen || App.search.isNotEmpty())) {
+    BackHandler(enabled = App.channelOpen && noOverlayAbove && menuPost == null && (searchOpen || App.search.isNotEmpty())) {
         App.search = ""
         searchOpen = false
     }
@@ -146,8 +146,10 @@ fun GlassFeedTab() {
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        GlassCircleButton(androidx.compose.material.icons.Icons.Rounded.ArrowBack, size = 36.dp, iconSize = 19.dp, onClick = { App.channelOpen = false })
+                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            GlassKicker(if (App.guest) "Guest Preview" else "Community Feed")
+                            GlassKicker(if (App.guest) "Guest Preview" else "Channel")
                             Spacer(Modifier.height(1.dp))
                             GlassText("Xcluice", 28.sp, FontWeight.Bold, GlassColors.text, serif = true)
                         }
@@ -283,7 +285,7 @@ fun GlassFeedTab() {
                         icon = Icons.Rounded.Article,
                         title = if (App.search.isNotBlank()) "No matching posts" else "Nothing posted yet",
                         subtitle = if (App.search.isNotBlank()) "Try a different keyword."
-                        else err ?: "Share the first post, file, or link with Xcluice.",
+                        else err ?: "Share the first post, file, or link with Xchat.",
                         actionLabel = if (App.search.isNotBlank()) "Clear search" else if (App.user != null) "New Post" else "Retry",
                         onAction = {
                             when {
@@ -371,7 +373,7 @@ private fun GlassStoriesTray(
             item(key = "add_story") {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.width(64.dp).glassPress(scaleTo = 0.94f, onClick = onAddStory)
+                    modifier = Modifier.width(64.dp).glassPress(scaleTo = 0.94f, shape = RoundedCornerShape(16.dp), onClick = onAddStory)
                 ) {
                     Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
                         GlassAvatar(url = me.avatarUrl, fallbackKey = me.email, size = 54.dp)
@@ -409,7 +411,7 @@ private fun GlassStoriesTray(
             }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.width(64.dp).glassPress(scaleTo = 0.94f) { onOpenUser(idx) }
+                modifier = Modifier.width(64.dp).glassPress(scaleTo = 0.94f, shape = RoundedCornerShape(16.dp)) { onOpenUser(idx) }
             ) {
                 GlassAvatar(
                     url = photo,
@@ -464,7 +466,7 @@ private fun GlassPostCard(
     }
 
     GlassCard(
-        modifier = Modifier.fillMaxWidth().glassPress(scaleTo = 0.99f, onClick = onOpen),
+        modifier = Modifier.fillMaxWidth().glassPress(scaleTo = 0.99f, shape = RoundedCornerShape(22.dp), onClick = onOpen),
         corner = 24.dp,
         elevation = 2.5.dp,
         contentPadding = PaddingValues(16.dp)
@@ -640,7 +642,7 @@ private fun GlassPostMenuOverlay(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 96.dp)
-                .clickable(enabled = false) {},
+                .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {},
             corner = 24.dp,
             strong = true,
             elevation = 14.dp,

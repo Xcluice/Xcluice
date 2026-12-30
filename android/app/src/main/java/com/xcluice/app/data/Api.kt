@@ -563,12 +563,14 @@ object Api {
     }
 
     /** Highest published android-build-N on GitHub along with its release notes. */
-    suspend fun latestRelease(): ReleaseInfo? = withContext(Dispatchers.IO) {
+    suspend fun latestRelease(etag: String? = null, onEtag: (String) -> Unit = {}): ReleaseInfo? = withContext(Dispatchers.IO) {
         try {
-            val r = Request.Builder().url("https://api.github.com/repos/Xcluice/Xcluice/releases?per_page=15")
-                .header("Accept", "application/vnd.github+json").build()
+            val r = Request.Builder().url("https://api.github.com/repos/Xcluice/Xcluice/releases?per_page=8")
+                .header("Accept", "application/vnd.github+json")
+                .apply { if (etag != null) header("If-None-Match", etag) }.build()
             http.newCall(r).execute().use { res ->
                 if (!res.isSuccessful) return@use null
+                res.header("ETag")?.let(onEtag)
                 val a = JSONArray(res.body?.string() ?: "[]")
                 var best: ReleaseInfo? = null
                 for (i in 0 until a.length()) {
