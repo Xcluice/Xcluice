@@ -71,6 +71,7 @@ import coil.compose.AsyncImage
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import com.xcluice.app.data.*
+import com.xcluice.app.data.Updater
 import com.xcluice.app.state.App
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat

@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Article
 import androidx.compose.material.icons.rounded.Close
@@ -146,7 +147,7 @@ fun GlassFeedTab() {
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        GlassCircleButton(androidx.compose.material.icons.Icons.Rounded.ArrowBack, size = 36.dp, iconSize = 19.dp, onClick = { App.channelOpen = false })
+                        GlassCircleButton(Icons.Rounded.ArrowBack, size = 36.dp, iconSize = 19.dp, onClick = { App.channelOpen = false })
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             GlassKicker(if (App.guest) "Guest Preview" else "Channel")
