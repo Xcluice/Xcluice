@@ -299,7 +299,7 @@ private fun GlassProfileBody(who: Who, isOverlay: Boolean, onBack: (() -> Unit)?
                                     ?: ChatUser(resolved.id, resolved.name, resolved.email, resolved.photo, null)
                                 App.profile = null
                                 App.tab = 0
-                                App.channelOpen = false
+                                App.messagesOpen = true
                                 App.openThread(cu)
                             }
                             GlassActionTile(Icons.Rounded.Share, "Share", Modifier.weight(0.9f)) { shareProfile() }

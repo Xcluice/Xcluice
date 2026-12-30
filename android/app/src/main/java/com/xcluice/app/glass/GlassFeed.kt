@@ -34,7 +34,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Article
 import androidx.compose.material.icons.rounded.Close
@@ -100,10 +99,10 @@ fun GlassFeedTab() {
     val noOverlayAbove = App.profile == null && App.viewing == null && !App.composing &&
         !App.editingProfile && App.storyQueue == null && App.storyDraft == null && App.confirm == null
 
-    BackHandler(enabled = App.channelOpen && noOverlayAbove && menuPost != null) {
+    BackHandler(enabled = App.tab == 0 && !App.messagesOpen && App.thread == null && noOverlayAbove && menuPost != null) {
         menuPost = null
     }
-    BackHandler(enabled = App.channelOpen && noOverlayAbove && menuPost == null && (searchOpen || App.search.isNotEmpty())) {
+    BackHandler(enabled = App.tab == 0 && !App.messagesOpen && App.thread == null && noOverlayAbove && menuPost == null && (searchOpen || App.search.isNotEmpty())) {
         App.search = ""
         searchOpen = false
     }
@@ -147,28 +146,16 @@ fun GlassFeedTab() {
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        GlassCircleButton(Icons.Rounded.ArrowBack, size = 36.dp, iconSize = 19.dp, onClick = { App.channelOpen = false })
-                        Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            GlassKicker(if (App.guest) "Guest Preview" else "Channel")
+                            GlassKicker(if (App.guest) "Guest Preview" else "Community Feed")
                             Spacer(Modifier.height(1.dp))
-                            GlassText("Xcluice", 28.sp, FontWeight.Bold, GlassColors.text, serif = true)
+                            GlassText("Xchat", 24.sp, FontWeight.Bold, GlassColors.text, serif = true)
                         }
                         if (App.user != null) {
-                            GlassPill(
-                                tint = GlassColors.blueSoft,
-                                borderColor = GlassColors.accentBorder,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                                onClick = { App.composing = true }
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    GlassIcon(Icons.Rounded.Add, GlassColors.blueInk, 15.dp)
-                                    Spacer(Modifier.width(4.dp))
-                                    GlassText("New Post", 12.5.sp, FontWeight.SemiBold, GlassColors.blueInk, maxLines = 1)
-                                }
-                            }
+                            GlassCircleButton(Icons.Rounded.Add, size = 36.dp, iconSize = 19.dp, onClick = { App.composing = true })
                             Spacer(Modifier.width(7.dp))
                         }
+                        if (App.user != null) { MessagesButton(); Spacer(Modifier.width(6.dp)) }
                         GlassCircleButton(
                             icon = if (searchOpen) Icons.Rounded.Close else Icons.Rounded.Search,
                             size = 36.dp,
@@ -177,13 +164,6 @@ fun GlassFeedTab() {
                                 searchOpen = !searchOpen
                                 if (!searchOpen) App.search = ""
                             }
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        GlassCircleButton(
-                            icon = if (GlassTheme.dark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                            size = 36.dp,
-                            iconSize = 17.dp,
-                            onClick = { GlassTheme.toggle(ctx) }
                         )
                     }
 

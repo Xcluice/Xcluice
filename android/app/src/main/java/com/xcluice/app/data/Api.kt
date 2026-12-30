@@ -222,7 +222,7 @@ object Api {
     }
 
     suspend fun postsByAuthor(email: String): List<Post>? =
-        getArr("/rest/v1/homework?author_email=eq.${enc(email)}&order=created_at.desc&limit=100")?.let { parsePosts(it) }
+        getArr("/rest/v1/homework?select=$POST_COLS&author_email=ilike.${enc(email.replace("_", "\\_"))}&order=created_at.desc&limit=100")?.let { parsePosts(it) }
 
     suspend fun pinned(): List<Post> =
         getArr("/rest/v1/homework?select=$POST_COLS&order=created_at.desc&pinned=eq.true")?.let { parsePosts(it) } ?: emptyList()

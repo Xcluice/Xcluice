@@ -76,11 +76,10 @@ jobs:
           name: Xchat build ${{ github.run_number }}
           fail_on_unmatched_files: false
           body: |
-            - Xcluice is now Xchat, with a new icon and a redesigned Chats, Contacts, Settings and Profile
-            - Ripple taps, round buttons and new motion
-            - Fixed taps inside pop-up sheets closing them, and the light flash on launch
-            - Needs Android 11 or newer (Android 8 to 10 are no longer supported)
-            - Smaller updates with smart patches
+            - The classic feed is back as home, with Feed, Settings and Profile tabs
+            - Messages open from the chat button at the top of the feed
+            - New black and white icon
+            - Profile shows your posts more reliably
           files: |
             Xcluice.apk
             patch-manifest.json

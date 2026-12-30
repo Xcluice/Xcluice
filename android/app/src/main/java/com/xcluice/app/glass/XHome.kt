@@ -38,8 +38,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -283,115 +282,59 @@ private fun unreadOf(me: String, uid: String): Int {
 
 // ---------------- Chats ----------------
 
-private class Entry(val user: ChatUser?, val at: Long)
+private class Entry(val user: ChatUser, val at: Long)
 
 @Composable
-fun XChatsTab() {
-    val ctx = LocalContext.current
+private fun MessagesScreen() {
     var query by remember { mutableStateOf("") }
-    var blockedSheet by remember { mutableStateOf(false) }
     val tick = App.tick
     val me = App.user?.id
-
-    val storyPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) App.storyDraft = uri
-    }
-
-    BackHandler(enabled = App.tab == 0 && App.thread == null && !App.channelOpen && App.profile == null && (blockedSheet || query.isNotEmpty())) {
-        if (blockedSheet) blockedSheet = false else query = ""
-    }
-    LaunchedEffect(App.blocked.size) { if (App.blocked.isEmpty()) blockedSheet = false }
-
-    val entries = remember(App.chatUsers, App.messages, App.posts, App.blocked, query, tick, me) {
+    val entries = remember(App.chatUsers, App.messages, App.blocked, query, tick, me) {
         val q = query.trim().lowercase()
-        val list = ArrayList<Entry>()
-        if (q.isEmpty() || "xcluice".contains(q)) list.add(Entry(null, latestPost()?.createdMs ?: 0L))
-        if (me != null) {
-            App.chatUsers.filter { it.uid != me && it.uid !in App.blocked }.forEach { u ->
-                val last = thread(me, u.uid).lastOrNull()
-                if (q.isEmpty()) { if (last != null) list.add(Entry(u, last.createdMs)) }
-                else if (u.name.lowercase().contains(q) || u.email.lowercase().contains(q)) list.add(Entry(u, last?.createdMs ?: 0L))
-            }
-        }
-        list.sortedByDescending { it.at }
+        App.chatUsers.filter { it.uid != me && it.uid !in App.blocked }
+            .filter { q.isEmpty() || it.name.lowercase().contains(q) || it.email.lowercase().contains(q) }
+            .map { u -> Entry(u, me?.let { thread(it, u.uid).lastOrNull()?.createdMs } ?: 0L) }
+            .sortedByDescending { it.at }
     }
-
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 19.dp, end = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { TitleBar() }
-                Kebab(buildList {
-                    if (me != null) add(MenuItem(Icons.Rounded.Add, "New post") { App.composing = true })
-                    add(MenuItem(Icons.Rounded.DarkMode, if (GlassTheme.dark) "Light theme" else "Dark theme") { GlassTheme.toggle(ctx) })
-                    if (App.blocked.isNotEmpty()) add(MenuItem(Icons.Rounded.Block, "Blocked users") { blockedSheet = true })
-                })
-            }
-            Spacer(Modifier.height(2.dp))
-            SearchPill(query, "Search Chats") { query = it }
-            Spacer(Modifier.height(12.dp))
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 130.dp)) {
-                items(entries, key = { it.user?.uid ?: "channel" }) { e ->
-                    Box(Modifier.animateItemPlacement(tween(300))) {
-                        Stagger(entries.indexOf(e)) {
-                            val u = e.user
-                            if (u == null) {
-                                val p = latestPost()
-                                ListRow(channelPhoto(), "xcluice", "Xcluice", p?.headline ?: "Channel", listTime(p?.createdMs ?: 0L), verified = true) {
-                                    App.channelOpen = true
-                                }
-                            } else if (me != null) {
-                                val last = thread(me, u.uid).lastOrNull()
-                                val typingAt = App.typingFrom[u.uid] ?: 0L
-                                val typing = typingAt > 0L && System.currentTimeMillis() - typingAt < 5000L
-                                ListRow(
-                                    u.photo, u.email, u.name.ifBlank { "Member" },
-                                    if (typing) "typing…" else last?.preview ?: "Tap to start chatting",
-                                    listTime(e.at), online = isOnline(u.lastActive), sent = last?.uid == me,
-                                    unread = unreadOf(me, u.uid), verified = App.isVerified(u.uid, u.email), highlight = typing
-                                ) { App.openThread(u) }
-                            }
-                        }
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundButton(Icons.Rounded.ArrowBack, 38.dp, Color.Transparent, GlassColors.text, 20.dp) { App.messagesOpen = false }
+            Spacer(Modifier.width(6.dp))
+            TitleBar()
+        }
+        SearchPill(query, "Search Chats") { query = it }
+        Spacer(Modifier.height(12.dp))
+        if (me == null) {
+            GlassEmptyState(Icons.Rounded.Lock, "Sign in to chat", "Messages and voice notes unlock when you sign in.", actionLabel = "Sign in", onAction = { App.signOut() })
+        } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+            items(entries, key = { it.user.uid }) { e ->
+                Box(Modifier.animateItemPlacement(tween(300))) {
+                    Stagger(entries.indexOf(e)) {
+                        val u = e.user
+                        val last = thread(me, u.uid).lastOrNull()
+                        val typingAt = App.typingFrom[u.uid] ?: 0L
+                        val typing = typingAt > 0L && System.currentTimeMillis() - typingAt < 5000L
+                        ListRow(
+                            u.photo, u.email, u.name.ifBlank { "Member" },
+                            if (typing) "typing…" else last?.preview ?: "Tap to start chatting",
+                            listTime(e.at), online = isOnline(u.lastActive), sent = last?.uid == me,
+                            unread = unreadOf(me, u.uid), verified = App.isVerified(u.uid, u.email), highlight = typing
+                        ) { App.openThread(u) }
                     }
                 }
-                if (me == null) item(key = "signin") {
-                    GlassEmptyState(Icons.Rounded.Lock, "Sign in to chat", "Messages and voice notes unlock when you sign in.", actionLabel = "Sign in", onAction = { App.signOut() })
-                }
             }
         }
-
-        if (me != null) {
-            Column(
-                Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 17.dp, bottom = 65.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Pop(wait = 60) {
-                    RoundButton(Icons.Outlined.PhotoCamera, 31.dp, GlassColors.fabMuted, GlassColors.text, 18.dp) { storyPicker.launch("image/*") }
-                }
-                Spacer(Modifier.height(8.dp))
-                Pop(wait = 130) {
-                    Box(
-                        Modifier.size(41.dp).glassPress(scaleTo = 0.9f) { App.tab = 1 }.background(GlassColors.blue),
-                        contentAlignment = Alignment.Center
-                    ) { NewChatGlyph() }
-                }
-            }
-        }
-        if (blockedSheet) BlockedSheet { blockedSheet = false }
     }
 }
 
-/** White speech bubble with a plus cut into it. */
+/** Messages button for the feed header, with an unread dot. */
 @Composable
-private fun NewChatGlyph() {
-    val plus = GlassColors.blue
-    Canvas(Modifier.size(20.dp)) {
-        val s = size.width
-        drawCircle(Color.White, s * 0.47f, Offset(s / 2, s / 2))
-        drawPath(androidx.compose.ui.graphics.Path().apply {
-            moveTo(s * 0.1f, s * 0.62f); lineTo(s * 0.04f, s * 0.95f); lineTo(s * 0.42f, s * 0.92f); close()
-        }, Color.White)
-        drawRect(plus, Offset(s * 0.28f, s * 0.45f), Size(s * 0.44f, s * 0.1f))
-        drawRect(plus, Offset(s * 0.45f, s * 0.28f), Size(s * 0.1f, s * 0.44f))
+internal fun MessagesButton() {
+    val me = App.user?.id ?: return
+    val unread = App.chatUsers.any { it.uid != me && !App.isBlockedEither(it.uid) && unreadOf(me, it.uid) > 0 }
+    Box {
+        GlassCircleButton(BubblesLine, size = 36.dp, iconSize = 18.dp, onClick = { App.messagesOpen = true })
+        if (unread) Box(Modifier.align(Alignment.TopEnd).size(9.dp).clip(CircleShape).background(GlassColors.blue))
     }
 }
 
@@ -415,42 +358,6 @@ private fun BlockedSheet(onDismiss: () -> Unit) {
                             GlassText("Unblock", 12.sp, FontWeight.Bold, GlassColors.blueInk)
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-// ---------------- Contacts ----------------
-
-@Composable
-fun XContactsTab() {
-    var query by remember { mutableStateOf("") }
-    val tick = App.tick
-    val me = App.user?.id
-    val people = remember(App.chatUsers, App.blocked, query, tick) {
-        val q = query.trim().lowercase()
-        App.chatUsers.filter { it.uid != me && it.uid !in App.blocked }
-            .filter { q.isEmpty() || it.name.lowercase().contains(q) || it.email.lowercase().contains(q) }
-            .sortedByDescending { parseMs(it.lastActive) }
-    }
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Box(Modifier.height(48.dp).padding(start = 19.dp), contentAlignment = Alignment.CenterStart) {
-            GlassText("Contacts", 17.sp, FontWeight.Medium)
-        }
-        SearchPill(query, "Search Contacts") { query = it }
-        Spacer(Modifier.height(12.dp))
-        if (me == null) {
-            GlassEmptyState(Icons.Rounded.Lock, "Sign in", "Sign in to see contacts.", actionLabel = "Sign in", onAction = { App.signOut() })
-        } else LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
-            items(people, key = { it.uid }) { u ->
-                Stagger(people.indexOf(u)) {
-                    val on = isOnline(u.lastActive)
-                    ListRow(
-                        u.photo, u.email, u.name.ifBlank { "Member" },
-                        if (on) "online" else "last seen " + listTime(parseMs(u.lastActive)).ifBlank { "recently" },
-                        "", online = on, verified = App.isVerified(u.uid, u.email), highlight = on
-                    ) { App.openThread(u) }
                 }
             }
         }
@@ -589,7 +496,7 @@ fun XProfileTab() {
     val prof = App.profiles.firstOrNull { it.id == me.id }
     var segment by remember { mutableIntStateOf(0) }
     var qr by remember { mutableStateOf(false) }
-    var fetched by remember(me.id) { mutableStateOf<List<Post>>(emptyList()) }
+    var fetched by remember(me.id) { mutableStateOf<List<Post>?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) App.changeAvatarFromUri(uri)
     }
@@ -597,16 +504,19 @@ fun XProfileTab() {
     val mineInFeed = App.posts.count { it.authorEmail.equals(me.email, true) }
     LaunchedEffect(me.id, mineInFeed) {
         App.loadCounts(me.id)
-        fetched = Api.postsByAuthor(me.email) ?: App.posts.filter { it.authorEmail.equals(me.email, true) }
+        fetched = Api.postsByAuthor(me.email) ?: emptyList()
     }
     val url = "${Cfg.SITE}/#profile-${me.id}"
     fun share() {
         val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Find me on Xchat: $url")
         runCatching { ctx.startActivity(Intent.createChooser(i, "Share profile")) }
     }
-    val shown = fetched.filter { (it.id in App.archived) == (segment == 1) }
+    val mine = (fetched.orEmpty() + App.posts.filter { it.authorEmail.equals(me.email, true) })
+        .distinctBy { it.id }.sortedByDescending { it.createdMs }
+    val loading = fetched == null && mine.isEmpty()
+    val shown = mine.filter { (it.id in App.archived) == (segment == 1) }
     val grow = remember { Animatable(0.7f) }
-    LaunchedEffect(App.tab == 3) { if (App.tab == 3) { grow.snapTo(0.7f); grow.animateTo(1f, spring(0.55f, 300f)) } }
+    LaunchedEffect(App.tab == 2) { if (App.tab == 2) { grow.snapTo(0.7f); grow.animateTo(1f, spring(0.55f, 300f)) } }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 120.dp)) {
@@ -640,14 +550,14 @@ fun XProfileTab() {
                 Row(Modifier.padding(start = 11.5.dp, end = 11.5.dp, top = 20.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     ProfileTile(Icons.Rounded.AddAPhoto, "Set Photo", Modifier.weight(1f)) { picker.launch("image/*") }
                     ProfileTile(Icons.Rounded.Edit, "Edit Info", Modifier.weight(1f)) { App.editingProfile = true }
-                    ProfileTile(Icons.Rounded.Settings, "Settings", Modifier.weight(1f)) { App.tab = 2 }
+                    ProfileTile(Icons.Rounded.Settings, "Settings", Modifier.weight(1f)) { App.tab = 1 }
                 }
             }
             item(key = "channel") {
                 val p = latestPost()
                 Column(
                     Modifier.padding(start = 10.5.dp, end = 10.5.dp, top = 15.dp).fillMaxWidth()
-                        .clip(RoundedCornerShape(13.dp)).background(GlassColors.card).clickable { App.channelOpen = true }
+                        .clip(RoundedCornerShape(13.dp)).background(GlassColors.card).clickable { App.tab = 0 }
                         .padding(start = 13.dp, end = 13.dp, top = 11.dp, bottom = 8.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -688,10 +598,10 @@ fun XProfileTab() {
             }
             if (shown.isEmpty()) item(key = "none") {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 56.dp, vertical = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    GlassText(if (segment == 0) "No posts yet…" else "Nothing archived", 17.sp, FontWeight.Medium, align = TextAlign.Center)
+                    GlassText(if (loading) "Loading posts…" else if (segment == 0) "No posts yet…" else "Nothing archived", 17.sp, FontWeight.Medium, align = TextAlign.Center)
                     Spacer(Modifier.height(10.dp))
                     GlassText(
-                        if (segment == 0) "Publish photos and videos to display on your profile page" else "Hold a post to archive it on this phone",
+                        if (segment == 0) "Signed in as ${me.email}. Posts from other accounts show under those accounts." else "Hold a post to archive it on this phone",
                         12.sp, FontWeight.Bold, GlassColors.textMuted, align = TextAlign.Center
                     )
                 }
@@ -742,18 +652,16 @@ fun XProfileTab() {
 @Composable
 fun XBottomNav(modifier: Modifier = Modifier) {
     val me = App.user
-    val unread = if (me == null) 0 else App.chatUsers.filter { it.uid != me.id && !App.isBlockedEither(it.uid) }
-        .count { unreadOf(me.id, it.uid) > 0 }
     Box(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
         BoxWithConstraints(
-            Modifier.widthIn(max = 279.dp).fillMaxWidth().height(47.5.dp).clip(CircleShape)
+            Modifier.widthIn(max = 230.dp).fillMaxWidth().height(47.5.dp).clip(CircleShape)
                 .background(GlassColors.surfaceStrongTop).padding(3.dp)
         ) {
-            val slot = maxWidth / 4
+            val slot = maxWidth / 3
             val x by animateDpAsState(slot * App.tab, spring(0.72f, 380f), label = "thumb")
             Box(Modifier.offset(x = x).width(slot).fillMaxHeight().padding(horizontal = 1.5.dp).clip(CircleShape).background(GlassColors.blueSoft))
             Row(Modifier.fillMaxSize()) {
-                listOf("Chats", "Contacts", "Settings", "Profile").forEachIndexed { i, label ->
+                listOf("Feed", "Settings", "Profile").forEachIndexed { i, label ->
                     val on = App.tab == i
                     val tint by animateColorAsState(if (on) GlassColors.blue else GlassColors.text, tween(200), label = "t$i")
                     val bounce = remember { Animatable(1f) }
@@ -765,14 +673,10 @@ fun XBottomNav(modifier: Modifier = Modifier) {
                     ) {
                         Box(Modifier.size(22.dp).graphicsLayer { scaleX = bounce.value; scaleY = bounce.value }, contentAlignment = Alignment.Center) {
                             when {
-                                i == 0 -> GlassIcon(if (on) BubblesFilled else BubblesLine, tint, 21.dp)
-                                i == 1 -> GlassIcon(Icons.Outlined.AccountCircle, tint, 21.dp)
-                                i == 2 -> GlassIcon(if (on) Icons.Rounded.Settings else Icons.Outlined.Settings, tint, 21.dp)
+                                i == 0 -> GlassIcon(if (on) Icons.Rounded.Home else Icons.Outlined.Home, tint, 22.dp)
+                                i == 1 -> GlassIcon(if (on) Icons.Rounded.Settings else Icons.Outlined.Settings, tint, 21.dp)
                                 me != null -> Avatar(me.avatarUrl, me.email, 19.dp)
                                 else -> GlassIcon(Icons.Rounded.Person, tint, 21.dp)
-                            }
-                            if (i == 0 && unread > 0) {
-                                Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(CircleShape).background(GlassColors.coral))
                             }
                         }
                         GlassText(label, 10.sp, FontWeight.Medium, tint, maxLines = 1)
@@ -786,18 +690,15 @@ fun XBottomNav(modifier: Modifier = Modifier) {
 // ---------------- full screen overlays ----------------
 
 @Composable
-fun XChannelOverlay() {
+fun XMessagesOverlay() {
     AnimatedVisibility(
-        visible = App.channelOpen,
+        visible = App.messagesOpen,
         enter = slideInHorizontally(tween(300, easing = LiquidEase)) { it } + fadeIn(),
         exit = slideOutHorizontally(tween(240)) { it } + fadeOut(),
         modifier = Modifier.fillMaxSize().zIndex(12f)
     ) {
-        BackHandler(
-            enabled = App.viewing == null && !App.composing && App.profile == null &&
-                App.storyQueue == null && App.storyDraft == null && App.confirm == null
-        ) { App.channelOpen = false }
-        GlassBackdrop(Modifier.clickable(remember { MutableInteractionSource() }, null) {}) { GlassFeedTab() }
+        BackHandler(enabled = App.thread == null && App.profile == null && App.confirm == null) { App.messagesOpen = false }
+        GlassBackdrop(Modifier.clickable(remember { MutableInteractionSource() }, null) {}) { MessagesScreen() }
     }
 }
 
