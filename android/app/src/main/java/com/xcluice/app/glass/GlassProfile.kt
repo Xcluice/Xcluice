@@ -298,8 +298,7 @@ private fun GlassProfileBody(who: Who, isOverlay: Boolean, onBack: (() -> Unit)?
                                 val cu = App.chatUsers.firstOrNull { it.uid == resolved.id }
                                     ?: ChatUser(resolved.id, resolved.name, resolved.email, resolved.photo, null)
                                 App.profile = null
-                                App.tab = 0
-                                App.messagesOpen = true
+                                App.tab = 1
                                 App.openThread(cu)
                             }
                             GlassActionTile(Icons.Rounded.Share, "Share", Modifier.weight(0.9f)) { shareProfile() }

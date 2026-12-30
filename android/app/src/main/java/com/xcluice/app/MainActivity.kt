@@ -62,7 +62,7 @@ import com.xcluice.app.glass.GlassUploadBanner
 import com.xcluice.app.glass.LiquidEase
 import com.xcluice.app.state.App
 import com.xcluice.app.glass.XBottomNav
-import com.xcluice.app.glass.XMessagesOverlay
+import com.xcluice.app.glass.XChatsTab
 import com.xcluice.app.glass.GlassFeedTab
 import com.xcluice.app.glass.XProfileTab
 import com.xcluice.app.glass.XSettingsTab
@@ -101,8 +101,7 @@ class MainActivity : ComponentActivity() {
 
     /** Notification extras: 0 = new post (channel), 1 = new message (chats). */
     private fun route(n: Int) {
-        App.tab = 0
-        App.messagesOpen = n == 1
+        App.tab = if (n == 1) 1 else 0
         if (n == 0) App.thread = null
     }
 
@@ -181,7 +180,7 @@ private fun XcluiceGlassRoot() {
 @Composable
 private fun GlassMainShell() {
     val bg by androidx.compose.animation.animateColorAsState(
-        if (App.tab == 2) GlassColors.profileBg else GlassColors.bgTop, tween(260), label = "bg"
+        if (App.tab == 3) GlassColors.profileBg else GlassColors.bgTop, tween(260), label = "bg"
     )
     GlassBackdrop(color = bg) {
         Box(Modifier.fillMaxSize()) {
@@ -192,7 +191,7 @@ private fun GlassMainShell() {
 
             androidx.activity.compose.BackHandler(enabled = noOverlayOpen && App.tab != 0) { App.tab = 0 }
 
-            for (i in 0..2) {
+            for (i in 0..3) {
                 if (i !in visited) continue
                 val active = App.tab == i
                 val p by animateFloatAsState(if (active) 1f else 0f, tween(260, easing = LiquidEase), label = "tab$i")
@@ -205,7 +204,8 @@ private fun GlassMainShell() {
                 ) {
                     when (i) {
                         0 -> GlassFeedTab()
-                        1 -> XSettingsTab()
+                        1 -> XChatsTab()
+                        2 -> XSettingsTab()
                         else -> XProfileTab()
                     }
                 }
@@ -213,7 +213,6 @@ private fun GlassMainShell() {
 
             XBottomNav(Modifier.align(Alignment.BottomCenter))
 
-            XMessagesOverlay()
             XThreadOverlay()
             GlassProfileOverlay()
             GlassPostViewer()

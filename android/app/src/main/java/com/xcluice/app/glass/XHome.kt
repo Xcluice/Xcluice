@@ -285,7 +285,7 @@ private fun unreadOf(me: String, uid: String): Int {
 private class Entry(val user: ChatUser, val at: Long)
 
 @Composable
-private fun MessagesScreen() {
+fun XChatsTab() {
     var query by remember { mutableStateOf("") }
     val tick = App.tick
     val me = App.user?.id
@@ -297,16 +297,14 @@ private fun MessagesScreen() {
             .sortedByDescending { it.at }
     }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundButton(Icons.Rounded.ArrowBack, 38.dp, Color.Transparent, GlassColors.text, 20.dp) { App.messagesOpen = false }
-            Spacer(Modifier.width(6.dp))
+        Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 19.dp), verticalAlignment = Alignment.CenterVertically) {
             TitleBar()
         }
         SearchPill(query, "Search Chats") { query = it }
         Spacer(Modifier.height(12.dp))
         if (me == null) {
             GlassEmptyState(Icons.Rounded.Lock, "Sign in to chat", "Messages and voice notes unlock when you sign in.", actionLabel = "Sign in", onAction = { App.signOut() })
-        } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+        } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
             items(entries, key = { it.user.uid }) { e ->
                 Box(Modifier.animateItemPlacement(tween(300))) {
                     Stagger(entries.indexOf(e)) {
@@ -324,17 +322,6 @@ private fun MessagesScreen() {
                 }
             }
         }
-    }
-}
-
-/** Messages button for the feed header, with an unread dot. */
-@Composable
-internal fun MessagesButton() {
-    val me = App.user?.id ?: return
-    val unread = App.chatUsers.any { it.uid != me && !App.isBlockedEither(it.uid) && unreadOf(me, it.uid) > 0 }
-    Box {
-        GlassCircleButton(BubblesLine, size = 36.dp, iconSize = 18.dp, onClick = { App.messagesOpen = true })
-        if (unread) Box(Modifier.align(Alignment.TopEnd).size(9.dp).clip(CircleShape).background(GlassColors.blue))
     }
 }
 
@@ -516,7 +503,7 @@ fun XProfileTab() {
     val loading = fetched == null && mine.isEmpty()
     val shown = mine.filter { (it.id in App.archived) == (segment == 1) }
     val grow = remember { Animatable(0.7f) }
-    LaunchedEffect(App.tab == 2) { if (App.tab == 2) { grow.snapTo(0.7f); grow.animateTo(1f, spring(0.55f, 300f)) } }
+    LaunchedEffect(App.tab == 3) { if (App.tab == 3) { grow.snapTo(0.7f); grow.animateTo(1f, spring(0.55f, 300f)) } }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 120.dp)) {
@@ -550,7 +537,7 @@ fun XProfileTab() {
                 Row(Modifier.padding(start = 11.5.dp, end = 11.5.dp, top = 20.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     ProfileTile(Icons.Rounded.AddAPhoto, "Set Photo", Modifier.weight(1f)) { picker.launch("image/*") }
                     ProfileTile(Icons.Rounded.Edit, "Edit Info", Modifier.weight(1f)) { App.editingProfile = true }
-                    ProfileTile(Icons.Rounded.Settings, "Settings", Modifier.weight(1f)) { App.tab = 1 }
+                    ProfileTile(Icons.Rounded.Settings, "Settings", Modifier.weight(1f)) { App.tab = 2 }
                 }
             }
             item(key = "channel") {
@@ -652,16 +639,17 @@ fun XProfileTab() {
 @Composable
 fun XBottomNav(modifier: Modifier = Modifier) {
     val me = App.user
+    val unread = me != null && App.chatUsers.any { it.uid != me.id && !App.isBlockedEither(it.uid) && unreadOf(me.id, it.uid) > 0 }
     Box(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
         BoxWithConstraints(
-            Modifier.widthIn(max = 230.dp).fillMaxWidth().height(47.5.dp).clip(CircleShape)
+            Modifier.widthIn(max = 279.dp).fillMaxWidth().height(47.5.dp).clip(CircleShape)
                 .background(GlassColors.surfaceStrongTop).padding(3.dp)
         ) {
-            val slot = maxWidth / 3
+            val slot = maxWidth / 4
             val x by animateDpAsState(slot * App.tab, spring(0.72f, 380f), label = "thumb")
             Box(Modifier.offset(x = x).width(slot).fillMaxHeight().padding(horizontal = 1.5.dp).clip(CircleShape).background(GlassColors.blueSoft))
             Row(Modifier.fillMaxSize()) {
-                listOf("Feed", "Settings", "Profile").forEachIndexed { i, label ->
+                listOf("Feed", "Chats", "Settings", "Profile").forEachIndexed { i, label ->
                     val on = App.tab == i
                     val tint by animateColorAsState(if (on) GlassColors.blue else GlassColors.text, tween(200), label = "t$i")
                     val bounce = remember { Animatable(1f) }
@@ -674,9 +662,13 @@ fun XBottomNav(modifier: Modifier = Modifier) {
                         Box(Modifier.size(22.dp).graphicsLayer { scaleX = bounce.value; scaleY = bounce.value }, contentAlignment = Alignment.Center) {
                             when {
                                 i == 0 -> GlassIcon(if (on) Icons.Rounded.Home else Icons.Outlined.Home, tint, 22.dp)
-                                i == 1 -> GlassIcon(if (on) Icons.Rounded.Settings else Icons.Outlined.Settings, tint, 21.dp)
+                                i == 1 -> GlassIcon(if (on) BubblesFilled else BubblesLine, tint, 21.dp)
+                                i == 2 -> GlassIcon(if (on) Icons.Rounded.Settings else Icons.Outlined.Settings, tint, 21.dp)
                                 me != null -> Avatar(me.avatarUrl, me.email, 19.dp)
                                 else -> GlassIcon(Icons.Rounded.Person, tint, 21.dp)
+                            }
+                            if (i == 1 && unread) {
+                                Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(CircleShape).background(GlassColors.blue))
                             }
                         }
                         GlassText(label, 10.sp, FontWeight.Medium, tint, maxLines = 1)
@@ -688,19 +680,6 @@ fun XBottomNav(modifier: Modifier = Modifier) {
 }
 
 // ---------------- full screen overlays ----------------
-
-@Composable
-fun XMessagesOverlay() {
-    AnimatedVisibility(
-        visible = App.messagesOpen,
-        enter = slideInHorizontally(tween(300, easing = LiquidEase)) { it } + fadeIn(),
-        exit = slideOutHorizontally(tween(240)) { it } + fadeOut(),
-        modifier = Modifier.fillMaxSize().zIndex(12f)
-    ) {
-        BackHandler(enabled = App.thread == null && App.profile == null && App.confirm == null) { App.messagesOpen = false }
-        GlassBackdrop(Modifier.clickable(remember { MutableInteractionSource() }, null) {}) { MessagesScreen() }
-    }
-}
 
 @Composable
 fun XThreadOverlay() {

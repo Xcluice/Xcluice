@@ -99,10 +99,10 @@ fun GlassFeedTab() {
     val noOverlayAbove = App.profile == null && App.viewing == null && !App.composing &&
         !App.editingProfile && App.storyQueue == null && App.storyDraft == null && App.confirm == null
 
-    BackHandler(enabled = App.tab == 0 && !App.messagesOpen && App.thread == null && noOverlayAbove && menuPost != null) {
+    BackHandler(enabled = App.tab == 0 && App.thread == null && noOverlayAbove && menuPost != null) {
         menuPost = null
     }
-    BackHandler(enabled = App.tab == 0 && !App.messagesOpen && App.thread == null && noOverlayAbove && menuPost == null && (searchOpen || App.search.isNotEmpty())) {
+    BackHandler(enabled = App.tab == 0 && App.thread == null && noOverlayAbove && menuPost == null && (searchOpen || App.search.isNotEmpty())) {
         App.search = ""
         searchOpen = false
     }
@@ -155,7 +155,6 @@ fun GlassFeedTab() {
                             GlassCircleButton(Icons.Rounded.Add, size = 36.dp, iconSize = 19.dp, onClick = { App.composing = true })
                             Spacer(Modifier.width(7.dp))
                         }
-                        if (App.user != null) { MessagesButton(); Spacer(Modifier.width(6.dp)) }
                         GlassCircleButton(
                             icon = if (searchOpen) Icons.Rounded.Close else Icons.Rounded.Search,
                             size = 36.dp,

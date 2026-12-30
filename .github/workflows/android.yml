@@ -77,7 +77,7 @@ jobs:
           fail_on_unmatched_files: false
           body: |
             - The classic feed is back as home, with Feed, Settings and Profile tabs
-            - Messages open from the chat button at the top of the feed
+            - Chats tab is back: Feed, Chats, Settings, Profile
             - New black and white icon
             - Profile shows your posts more reliably
           files: |
