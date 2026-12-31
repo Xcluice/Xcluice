@@ -298,7 +298,8 @@ fun XChatsTab() {
     }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 19.dp), verticalAlignment = Alignment.CenterVertically) {
-            TitleBar()
+            Box(Modifier.weight(1f)) { TitleBar() }
+            RoundButton(Icons.Rounded.WifiTethering, 38.dp, GlassColors.tile, GlassColors.text, 20.dp, Modifier.padding(end = 10.dp)) { App.nearbyOpen = true }
         }
         SearchPill(query, "Search Chats") { query = it }
         Spacer(Modifier.height(12.dp))

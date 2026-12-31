@@ -66,6 +66,7 @@ import com.xcluice.app.glass.XChatsTab
 import com.xcluice.app.glass.GlassFeedTab
 import com.xcluice.app.glass.XProfileTab
 import com.xcluice.app.glass.XSettingsOverlay
+import com.xcluice.app.glass.XNearbyOverlay
 import com.xcluice.app.glass.XThreadOverlay
 
 class MainActivity : ComponentActivity() {
@@ -102,6 +103,7 @@ class MainActivity : ComponentActivity() {
     /** Notification extras: 0 = new post (channel), 1 = new message (chats). */
     private fun route(n: Int) {
         App.tab = if (n == 1) 1 else 0
+        App.nearbyOpen = false
         App.settingsOpen = false
         if (n == 0) App.thread = null
     }
@@ -222,6 +224,7 @@ private fun GlassMainShell() {
 
             XSettingsOverlay()
             XThreadOverlay()
+            XNearbyOverlay()
             GlassProfileOverlay()
             GlassPostViewer()
             GlassPostSheet()

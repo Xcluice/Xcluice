@@ -76,12 +76,8 @@ jobs:
           name: Xchat build ${{ github.run_number }}
           fail_on_unmatched_files: false
           body: |
-            - The classic feed is back as home, with Feed, Settings and Profile tabs
-            - Three tabs: Feed, Chats, Profile (Settings opens from Profile)
-            - Redesigned post cards, double tap a picture to like
-            - New motion: rising posts, turning story rings, counting stats, hiding tab bar
-            - New black and white icon
-            - Profile shows your posts more reliably
+            - Nearby chat: text phones close to you with no internet (button at the top of Chats)
+            - Both phones show a matching code before they connect
           files: |
             Xcluice.apk
             patch-manifest.json
