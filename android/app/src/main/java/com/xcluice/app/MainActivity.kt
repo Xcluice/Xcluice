@@ -65,7 +65,7 @@ import com.xcluice.app.glass.XBottomNav
 import com.xcluice.app.glass.XChatsTab
 import com.xcluice.app.glass.GlassFeedTab
 import com.xcluice.app.glass.XProfileTab
-import com.xcluice.app.glass.XSettingsTab
+import com.xcluice.app.glass.XSettingsOverlay
 import com.xcluice.app.glass.XThreadOverlay
 
 class MainActivity : ComponentActivity() {
@@ -102,12 +102,20 @@ class MainActivity : ComponentActivity() {
     /** Notification extras: 0 = new post (channel), 1 = new message (chats). */
     private fun route(n: Int) {
         App.tab = if (n == 1) 1 else 0
+        App.settingsOpen = false
         if (n == 0) App.thread = null
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         GlassTheme.init(this)
+        display?.let { d ->
+            val now = d.mode
+            d.supportedModes
+                .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
+                .maxByOrNull { it.refreshRate }
+                ?.let { best -> window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId } }
+        }
         val initialStyle = if (GlassTheme.dark) {
             SystemBarStyle.dark(AColor.TRANSPARENT)
         } else {
@@ -180,7 +188,7 @@ private fun XcluiceGlassRoot() {
 @Composable
 private fun GlassMainShell() {
     val bg by androidx.compose.animation.animateColorAsState(
-        if (App.tab == 3) GlassColors.profileBg else GlassColors.bgTop, tween(260), label = "bg"
+        if (App.tab == 2) GlassColors.profileBg else GlassColors.bgTop, tween(260), label = "bg"
     )
     GlassBackdrop(color = bg) {
         Box(Modifier.fillMaxSize()) {
@@ -191,10 +199,10 @@ private fun GlassMainShell() {
 
             androidx.activity.compose.BackHandler(enabled = noOverlayOpen && App.tab != 0) { App.tab = 0 }
 
-            for (i in 0..3) {
+            for (i in 0..2) {
                 if (i !in visited) continue
                 val active = App.tab == i
-                val p by animateFloatAsState(if (active) 1f else 0f, tween(260, easing = LiquidEase), label = "tab$i")
+                val p by animateFloatAsState(if (active) 1f else 0f, spring(0.9f, 380f), label = "tab$i")
                 val dir = if (i < App.tab) -1f else 1f
                 if (active || p > 0f) Box(
                     Modifier.fillMaxSize().zIndex(if (active) 0f else -1f).graphicsLayer {
@@ -205,7 +213,6 @@ private fun GlassMainShell() {
                     when (i) {
                         0 -> GlassFeedTab()
                         1 -> XChatsTab()
-                        2 -> XSettingsTab()
                         else -> XProfileTab()
                     }
                 }
@@ -213,6 +220,7 @@ private fun GlassMainShell() {
 
             XBottomNav(Modifier.align(Alignment.BottomCenter))
 
+            XSettingsOverlay()
             XThreadOverlay()
             GlassProfileOverlay()
             GlassPostViewer()

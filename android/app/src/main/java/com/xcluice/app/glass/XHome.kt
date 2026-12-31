@@ -385,12 +385,14 @@ fun XSettingsTab() {
     val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 96.dp)) {
         item {
-            Box(Modifier.height(48.dp).padding(start = 19.dp), contentAlignment = Alignment.CenterStart) {
+            Row(Modifier.height(48.dp).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                RoundButton(Icons.Rounded.ArrowBack, 38.dp, Color.Transparent, GlassColors.text, 20.dp) { App.settingsOpen = false }
+                Spacer(Modifier.width(6.dp))
                 GlassText("Settings", 17.sp, FontWeight.Medium)
             }
         }
         item {
-            Column(Modifier.padding(horizontal = 10.5.dp).clip(RoundedCornerShape(13.dp)).background(GlassColors.tile)) {
+            Stagger(1) { Column(Modifier.padding(horizontal = 10.5.dp).clip(RoundedCornerShape(13.dp)).background(GlassColors.tile)) {
                 if (App.user != null) SettingRow(Icons.Rounded.Edit, "Account", "Name, username, bio, password") { App.editingProfile = true }
                 SettingRow(Icons.Rounded.DarkMode, "Dark mode", "Black and white shades", trailing = { Toggle(GlassTheme.dark) }) { GlassTheme.toggle(ctx) }
                 SettingRow(Icons.Rounded.Notifications, "Notifications", "Sounds and alerts") {
@@ -403,7 +405,7 @@ fun XSettingsTab() {
                 if (App.user != null) SettingRow(Icons.Rounded.Logout, "Sign out", "Leave this account", danger = true) {
                     App.ask("Sign out of Xchat?", "Sign out", true) { App.signOut() }
                 } else SettingRow(Icons.Rounded.Login, "Sign in", "Chat, post and share") { App.signOut() }
-            }
+            } }
         }
     }
     if (blockedSheet) BlockedSheet { blockedSheet = false }
@@ -477,6 +479,7 @@ fun XProfileTab() {
     if (me == null) {
         Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.Center) {
             GlassEmptyState(Icons.Rounded.Person, "Guest mode", "Sign in to manage your profile and post updates.", actionLabel = "Sign in", onAction = { App.signOut() })
+            RoundButton(Icons.Rounded.Settings, 40.dp, GlassColors.tile, GlassColors.text, 21.dp, Modifier.align(Alignment.TopEnd).padding(6.dp)) { App.settingsOpen = true }
         }
         return
     }
@@ -503,7 +506,7 @@ fun XProfileTab() {
     val loading = fetched == null && mine.isEmpty()
     val shown = mine.filter { (it.id in App.archived) == (segment == 1) }
     val grow = remember { Animatable(0.7f) }
-    LaunchedEffect(App.tab == 3) { if (App.tab == 3) { grow.snapTo(0.7f); grow.animateTo(1f, spring(0.55f, 300f)) } }
+    LaunchedEffect(App.tab == 2) { if (App.tab == 2) { grow.snapTo(0.7f); grow.animateTo(1f, spring(0.55f, 300f)) } }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 120.dp)) {
@@ -537,7 +540,7 @@ fun XProfileTab() {
                 Row(Modifier.padding(start = 11.5.dp, end = 11.5.dp, top = 20.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     ProfileTile(Icons.Rounded.AddAPhoto, "Set Photo", Modifier.weight(1f)) { picker.launch("image/*") }
                     ProfileTile(Icons.Rounded.Edit, "Edit Info", Modifier.weight(1f)) { App.editingProfile = true }
-                    ProfileTile(Icons.Rounded.Settings, "Settings", Modifier.weight(1f)) { App.tab = 2 }
+                    ProfileTile(Icons.Rounded.Settings, "Settings", Modifier.weight(1f)) { App.settingsOpen = true }
                 }
             }
             item(key = "channel") {
@@ -640,16 +643,18 @@ fun XProfileTab() {
 fun XBottomNav(modifier: Modifier = Modifier) {
     val me = App.user
     val unread = me != null && App.chatUsers.any { it.uid != me.id && !App.isBlockedEither(it.uid) && unreadOf(me.id, it.uid) > 0 }
-    Box(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
+    LaunchedEffect(App.tab) { App.navHidden = false }
+    val hide by animateDpAsState(if (App.navHidden && App.tab == 0) 90.dp else 0.dp, spring(0.82f, 320f), label = "navHide")
+    Box(modifier.graphicsLayer { translationY = hide.toPx() }.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
         BoxWithConstraints(
-            Modifier.widthIn(max = 279.dp).fillMaxWidth().height(47.5.dp).clip(CircleShape)
+            Modifier.widthIn(max = 230.dp).fillMaxWidth().height(47.5.dp).clip(CircleShape)
                 .background(GlassColors.surfaceStrongTop).padding(3.dp)
         ) {
-            val slot = maxWidth / 4
+            val slot = maxWidth / 3
             val x by animateDpAsState(slot * App.tab, spring(0.72f, 380f), label = "thumb")
             Box(Modifier.offset(x = x).width(slot).fillMaxHeight().padding(horizontal = 1.5.dp).clip(CircleShape).background(GlassColors.blueSoft))
             Row(Modifier.fillMaxSize()) {
-                listOf("Feed", "Chats", "Settings", "Profile").forEachIndexed { i, label ->
+                listOf("Feed", "Chats", "Profile").forEachIndexed { i, label ->
                     val on = App.tab == i
                     val tint by animateColorAsState(if (on) GlassColors.blue else GlassColors.text, tween(200), label = "t$i")
                     val bounce = remember { Animatable(1f) }
@@ -663,7 +668,6 @@ fun XBottomNav(modifier: Modifier = Modifier) {
                             when {
                                 i == 0 -> GlassIcon(if (on) Icons.Rounded.Home else Icons.Outlined.Home, tint, 22.dp)
                                 i == 1 -> GlassIcon(if (on) BubblesFilled else BubblesLine, tint, 21.dp)
-                                i == 2 -> GlassIcon(if (on) Icons.Rounded.Settings else Icons.Outlined.Settings, tint, 21.dp)
                                 me != null -> Avatar(me.avatarUrl, me.email, 19.dp)
                                 else -> GlassIcon(Icons.Rounded.Person, tint, 21.dp)
                             }
@@ -680,6 +684,19 @@ fun XBottomNav(modifier: Modifier = Modifier) {
 }
 
 // ---------------- full screen overlays ----------------
+
+@Composable
+fun XSettingsOverlay() {
+    AnimatedVisibility(
+        visible = App.settingsOpen,
+        enter = slideInHorizontally(spring(0.88f, 320f)) { it } + fadeIn(),
+        exit = slideOutHorizontally(tween(260, easing = LiquidEase)) { it } + fadeOut(),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        BackHandler(enabled = !App.editingProfile && App.confirm == null) { App.settingsOpen = false }
+        GlassBackdrop(Modifier.clickable(remember { MutableInteractionSource() }, null) {}) { XSettingsTab() }
+    }
+}
 
 @Composable
 fun XThreadOverlay() {

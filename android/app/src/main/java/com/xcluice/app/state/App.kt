@@ -55,6 +55,8 @@ object App {
     var guest by mutableStateOf(false)
     var tab by mutableIntStateOf(0)
     var syncing by mutableStateOf(false)
+    var settingsOpen by mutableStateOf(false)
+    var navHidden by mutableStateOf(false)
     var archived by mutableStateOf<Set<Long>>(emptySet())
         private set
     var phone by mutableStateOf("")
@@ -453,7 +455,7 @@ object App {
         com.xcluice.app.data.Push.unregister()
         com.xcluice.app.data.Fcm.unregister()
         scope.launch { Api.clearSession(); saveSession() }
-        user = null; guest = false; thread = null; tab = 0; phone = ""
+        user = null; guest = false; thread = null; tab = 0; settingsOpen = false; phone = ""
         messages = emptyList(); reactions = emptyList(); chatUsers = emptyList(); chatUsersLoaded = false
         blocked = emptySet(); blockedBy = emptySet(); blockedAt = emptyMap(); blockedByReadable = false
         cache.edit().remove("c_users").remove("c_msgs").remove("blocks").remove("blocks_at").remove("blocked_by").apply()

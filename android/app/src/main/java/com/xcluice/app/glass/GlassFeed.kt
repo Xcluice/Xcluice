@@ -1,5 +1,33 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.xcluice.app.glass
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedContent
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -132,10 +160,20 @@ fun GlassFeedTab() {
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    val seen = remember { mutableSetOf<Long>() }
+    val hideNav = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -6f) App.navHidden = true else if (available.y > 6f) App.navHidden = false
+                return Offset.Zero
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize().nestedScroll(hideNav)) {
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(top = 14.dp, bottom = 108.dp, start = 16.dp, end = 16.dp),
+            contentPadding = PaddingValues(top = 10.dp, bottom = 108.dp, start = 10.dp, end = 10.dp),
             verticalArrangement = Arrangement.spacedBy(13.dp),
             modifier = Modifier.fillMaxSize().statusBarsPadding()
         ) {
@@ -166,7 +204,7 @@ fun GlassFeedTab() {
                         )
                     }
 
-                    AnimatedVisibility(visible = searchOpen, enter = fadeIn(), exit = fadeOut()) {
+                    AnimatedVisibility(visible = searchOpen, enter = expandVertically(spring(0.8f, 400f)) + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                         GlassInput(
                             value = App.search,
                             onValueChange = { App.search = it },
@@ -278,7 +316,7 @@ fun GlassFeedTab() {
                 }
             } else {
                 itemsIndexed(posts, key = { _, p -> p.id }) { idx, post ->
-                    GlassPostCard(
+                    Box(Modifier.animateItemPlacement(spring(0.85f, 320f))) { Reveal(post.id, seen) { GlassPostCard(
                         post = post,
                         tone = toneForPost(post, idx),
                         liked = post.id in App.liked,
@@ -290,7 +328,7 @@ fun GlassFeedTab() {
                             App.openProfile(Who(post.authorName, post.authorEmail, post.authorPhoto, author?.id))
                         },
                         onMenu = { menuPost = post }
-                    )
+                    ) } }
                 }
             }
 
@@ -303,8 +341,13 @@ fun GlassFeedTab() {
             }
         }
 
-        val target = menuPost
-        if (target != null) {
+        var held by remember { mutableStateOf<Post?>(null) }
+        if (menuPost != null) held = menuPost
+        AnimatedVisibility(
+            visible = menuPost != null,
+            enter = fadeIn() + slideInVertically(spring(0.85f, 380f)) { it / 4 },
+            exit = fadeOut() + slideOutVertically { it / 4 }
+        ) { held?.let { target ->
             GlassPostMenuOverlay(
                 post = target,
                 onDismiss = { menuPost = null },
@@ -324,14 +367,31 @@ fun GlassFeedTab() {
                     }
                 }
             )
-        }
+        } }
     }
+}
+
+/** A post rises into place the first time it is shown. */
+@Composable
+private fun Reveal(id: Long, seen: MutableSet<Long>, content: @Composable () -> Unit) {
+    val a = remember(id) { Animatable(if (id in seen) 1f else 0f) }
+    LaunchedEffect(id) { seen.add(id); a.animateTo(1f, spring(0.78f, 220f)) }
+    Box(
+        Modifier.graphicsLayer {
+            val v = a.value
+            alpha = v.coerceIn(0f, 1f)
+            translationY = (1f - v) * 40.dp.toPx()
+            scaleX = 0.94f + 0.06f * v
+            scaleY = 0.94f + 0.06f * v
+        }
+    ) { content() }
 }
 
 @Composable
 private fun FeedStatCol(value: String, label: String, color: Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        GlassText(value, 19.sp, FontWeight.Bold, color, serif = true)
+        val count by animateIntAsState(value.toIntOrNull() ?: 0, tween(900, easing = LiquidEase), label = "count")
+        GlassText(count.toString(), 19.sp, FontWeight.Bold, color)
         Spacer(Modifier.height(1.dp))
         GlassText(label, 11.sp, FontWeight.Normal, GlassColors.textSub, serif = true)
     }
@@ -393,13 +453,18 @@ private fun GlassStoriesTray(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.width(64.dp).glassPress(scaleTo = 0.94f, shape = RoundedCornerShape(16.dp)) { onOpenUser(idx) }
             ) {
-                GlassAvatar(
-                    url = photo,
-                    fallbackKey = email,
-                    size = 58.dp,
-                    ringColor = ringCol,
-                    ringWidth = if (unseen) 2.dp else 1.dp
-                )
+                Box(Modifier.size(62.dp), contentAlignment = Alignment.Center) {
+                    if (unseen) {
+                        val spin = rememberInfiniteTransition(label = "ring")
+                        val turn by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "turn")
+                        val pink = GlassColors.blue
+                        val ink = GlassColors.text
+                        Canvas(Modifier.fillMaxSize().graphicsLayer { rotationZ = turn }) {
+                            drawCircle(Brush.sweepGradient(listOf(pink, ink, pink)), radius = size.minDimension / 2 - 1.5.dp.toPx(), style = Stroke(2.dp.toPx()))
+                        }
+                    }
+                    GlassAvatar(url = photo, fallbackKey = email, size = 54.dp, ringColor = if (unseen) Color.Transparent else ringCol, ringWidth = 1.dp)
+                }
                 Spacer(Modifier.height(4.dp))
                 GlassText(
                     name.substringBefore(' '),
@@ -425,179 +490,139 @@ private fun GlassPostCard(
     onMenu: () -> Unit
 ) {
     val ctx = LocalContext.current
-    val tc = GlassColors.tone(tone)
     val authorProfile = App.profiles.firstOrNull { it.email.equals(post.authorEmail, true) }
     val verified = App.isVerified(authorProfile?.id, post.authorEmail)
     val previewUrl = post.thumbUrl?.takeIf { it.isNotBlank() } ?: post.fileUrl.takeIf { isImageUrl(it) }
     val ext = post.fileUrl.substringBefore('?').substringAfterLast('.', "").lowercase()
     val isVideo = ext in listOf("mp4", "webm", "mov", "mkv", "3gp", "m4v")
-    val heartScale by animateFloatAsState(if (liked) 1.15f else 1f, BubbleSpring, label = "hs")
-
-    val badgeLabel = when {
-        post.pinned -> "Pinned"
-        post.downloadLink != null -> "Download"
-        isVideo -> "Video"
-        post.hasRealFile && post.type == FileType.DOCS -> ext.uppercase().ifBlank { "Doc" }
-        post.hasRealFile && post.type == FileType.APK -> "APK"
-        post.hasRealFile && post.type == FileType.ARCHIVE -> ext.uppercase().ifBlank { "ZIP" }
-        post.hasRealFile && post.type == FileType.HTML -> "HTML"
-        post.link != null -> "Link"
-        else -> agoShort(post.createdMs)
+    val heart = remember { Animatable(1f) }
+    val burst = remember { Animatable(0f) }
+    var bursts by remember { mutableIntStateOf(0) }
+    var wasLiked by remember { mutableStateOf(liked) }
+    LaunchedEffect(liked) {
+        if (liked && !wasLiked) { heart.snapTo(0.4f); heart.animateTo(1f, spring(0.35f, 500f)) }
+        wasLiked = liked
     }
+    LaunchedEffect(bursts) {
+        if (bursts > 0) {
+            burst.snapTo(0f)
+            burst.animateTo(1f, spring(0.45f, 320f))
+            kotlinx.coroutines.delay(260)
+            burst.animateTo(0f, tween(220))
+        }
+    }
+    val like by rememberUpdatedState(onLike)
+    val open by rememberUpdatedState(onOpen)
+    val isLiked by rememberUpdatedState(liked)
+    val main = post.downloadLink != null
 
-    GlassCard(
-        modifier = Modifier.fillMaxWidth().glassPress(scaleTo = 0.99f, shape = RoundedCornerShape(22.dp), onClick = onOpen),
-        corner = 24.dp,
-        elevation = 2.5.dp,
-        contentPadding = PaddingValues(16.dp)
+    Column(
+        Modifier.fillMaxWidth()
+            .glassPress(scaleTo = 0.985f, shape = RoundedCornerShape(24.dp), onClick = onOpen)
+            .background(GlassColors.tile)
+            .padding(vertical = 12.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            // Top title row with colored dot + serif title + pastel status badge
-            Row(verticalAlignment = Alignment.Top) {
-                Row(
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.size(9.dp).clip(CircleShape).background(tc.solid))
-                    Spacer(Modifier.width(9.dp))
-                    GlassText(
-                        post.title.ifBlank { post.headline },
-                        17.5.sp,
-                        FontWeight.Bold,
-                        GlassColors.text,
-                        maxLines = 2,
-                        serif = true,
-                        lineHeight = 22.sp
-                    )
-                }
-                GlassToneBadge(badgeLabel, tone)
-                if (canEdit) {
-                    Spacer(Modifier.width(2.dp))
-                    GlassIcon(
-                        Icons.Rounded.MoreVert,
-                        GlassColors.textMuted,
-                        18.dp,
-                        modifier = Modifier.clip(CircleShape).clickable(onClick = onMenu).padding(3.dp)
-                    )
+        // author
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).clip(CircleShape).clickable(onClick = onAuthor), verticalAlignment = Alignment.CenterVertically) {
+                GlassAvatar(url = post.authorPhoto, fallbackKey = post.authorEmail, size = 38.dp)
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        GlassText(post.authorName.ifBlank { "Member" }, 13.5.sp, FontWeight.Bold, GlassColors.text, maxLines = 1)
+                        if (verified) { Spacer(Modifier.width(3.dp)); VerifiedSeal(13.dp) }
+                    }
+                    GlassText(agoShort(post.createdMs), 11.sp, FontWeight.Medium, GlassColors.textMuted)
                 }
             }
+            if (post.pinned) GlassIcon(Icons.Rounded.PushPin, GlassColors.blue, 16.dp)
+            if (canEdit) {
+                Spacer(Modifier.width(4.dp))
+                GlassCircleButton(Icons.Rounded.MoreVert, size = 32.dp, iconSize = 18.dp, onClick = onMenu)
+            }
+        }
 
-            // Serif muted description
+        // words
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp)) {
+            GlassText(post.title.ifBlank { post.headline }, 16.sp, FontWeight.Bold, GlassColors.text, maxLines = 2, lineHeight = 21.sp)
             if (post.subject.isNotBlank() && post.subject != post.title) {
-                GlassText(
-                    post.subject,
-                    13.5.sp,
-                    FontWeight.Normal,
-                    GlassColors.textSub,
-                    maxLines = 3,
-                    serif = true,
-                    lineHeight = 19.sp
-                )
+                Spacer(Modifier.height(4.dp))
+                GlassText(post.subject, 13.sp, FontWeight.Normal, GlassColors.textSub, maxLines = 3, lineHeight = 18.sp)
             }
+        }
 
-            // Optional 16:9 media preview
-            if (previewUrl != null) {
-                val req = remember(previewUrl) { feedImage(ctx, previewUrl) }
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(GlassColors.imgPlaceholder)
-                        .border(0.6.dp, GlassColors.hairline, RoundedCornerShape(16.dp))
-                ) {
-                    AsyncImage(
-                        model = req,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    if (isVideo) {
-                        Box(
-                            Modifier
-                                .align(Alignment.Center)
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(GlassColors.mediaChrome)
-                                .border(0.5.dp, GlassColors.mediaBorder, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            GlassIcon(Icons.Rounded.PlayArrow, Color.White, 28.dp)
-                        }
+        // media: tap to open, double tap to like
+        if (previewUrl != null) {
+            val req = remember(previewUrl) { feedImage(ctx, previewUrl) }
+            Box(
+                Modifier.padding(start = 6.dp, end = 6.dp, top = 10.dp).fillMaxWidth().aspectRatio(4f / 3f)
+                    .clip(RoundedCornerShape(20.dp)).background(GlassColors.imgPlaceholder)
+                    .pointerInput(post.id) {
+                        detectTapGestures(
+                            onTap = { open() },
+                            onDoubleTap = { if (!isLiked) like(); bursts++ }
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                AsyncImage(model = req, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                if (isVideo) {
+                    Box(Modifier.size(52.dp).clip(CircleShape).background(GlassColors.mediaChrome), contentAlignment = Alignment.Center) {
+                        GlassIcon(Icons.Rounded.PlayArrow, Color.White, 30.dp)
                     }
                 }
+                if (burst.value > 0f) {
+                    GlassIcon(
+                        Icons.Rounded.Favorite, Color.White, 88.dp,
+                        modifier = Modifier.graphicsLayer {
+                            alpha = burst.value.coerceIn(0f, 1f)
+                            scaleX = 0.5f + 0.5f * burst.value
+                            scaleY = 0.5f + 0.5f * burst.value
+                        }
+                    )
+                }
             }
+        }
 
-            // Subtle author attribution line
+        // actions
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                modifier = Modifier.clickable(onClick = onAuthor),
+                Modifier.height(36.dp).glassPress(scaleTo = 0.9f, onClick = onLike)
+                    .background(if (liked) GlassColors.blueSoft else GlassColors.pillNeutral).padding(horizontal = 13.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                GlassAvatar(url = post.authorPhoto, fallbackKey = post.authorEmail, size = 20.dp)
-                Spacer(Modifier.width(6.dp))
-                GlassText(post.authorName.ifBlank { "Member" }, 12.sp, FontWeight.Medium, GlassColors.textSub, maxLines = 1)
-                if (verified) {
-                    Spacer(Modifier.width(3.dp))
-                    VerifiedSeal(12.dp)
-                }
-                GlassText(" · ${agoShort(post.createdMs)}", 12.sp, FontWeight.Normal, GlassColors.textMuted)
-            }
-
-            // Reference-style action pill bar: solid colored primary pill + neutral glass pills
-            Row(
-                Modifier.fillMaxWidth().padding(top = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                GlassToneButton(
-                    text = if (post.downloadLink != null) "Download" else "Open",
-                    icon = if (post.downloadLink != null) Icons.Rounded.Download else Icons.Rounded.PlayArrow,
-                    tone = tone,
-                    height = 36.dp,
-                    onClick = onOpen
+                GlassIcon(
+                    if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    if (liked) GlassColors.blue else GlassColors.text,
+                    18.dp,
+                    modifier = Modifier.graphicsLayer { scaleX = heart.value; scaleY = heart.value }
                 )
-
-                GlassPill(
-                    tint = if (liked) GlassColors.coralSoft else GlassColors.pillNeutral,
-                    borderColor = if (liked) GlassColors.tone(GlassTone.CORAL).border else null,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
-                    onClick = onLike
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        GlassIcon(
-                            if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            if (liked) GlassColors.coral else GlassColors.textSub,
-                            14.dp,
-                            modifier = Modifier.graphicsLayer { scaleX = heartScale; scaleY = heartScale }
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        GlassText(post.likes.toString(), 12.sp, FontWeight.Medium, if (liked) GlassColors.coralInk else GlassColors.textSub)
-                    }
-                }
-
-                GlassPill(
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        GlassIcon(Icons.Rounded.Visibility, GlassColors.textSub, 14.dp)
-                        Spacer(Modifier.width(5.dp))
-                        GlassText("Views (${post.taps})", 12.sp, FontWeight.Medium, GlassColors.textSub)
-                    }
-                }
-
-                val link = post.downloadLink ?: post.link
-                if (link != null && post.downloadLink == null) {
-                    GlassCircleButton(
-                        icon = Icons.Rounded.OpenInNew,
-                        size = 34.dp,
-                        iconSize = 15.dp,
-                        onClick = {
-                            runCatching {
-                                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                            }
-                        }
-                    )
-                }
+                Spacer(Modifier.width(6.dp))
+                AnimatedContent(
+                    post.likes,
+                    transitionSpec = { (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut()) },
+                    label = "likes"
+                ) { GlassText(it.toString(), 12.sp, FontWeight.Bold, GlassColors.text) }
+            }
+            Spacer(Modifier.width(12.dp))
+            GlassIcon(Icons.Rounded.Visibility, GlassColors.textMuted, 16.dp)
+            Spacer(Modifier.width(5.dp))
+            GlassText(post.taps.toString(), 12.sp, FontWeight.Bold, GlassColors.textMuted)
+            Spacer(Modifier.weight(1f))
+            val link = post.link
+            if (link != null && !main) {
+                GlassCircleButton(Icons.Rounded.OpenInNew, size = 36.dp, iconSize = 16.dp, onClick = {
+                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                })
+                Spacer(Modifier.width(8.dp))
+            }
+            Row(
+                Modifier.height(36.dp).glassPress(scaleTo = 0.93f, onClick = onOpen).background(GlassColors.blue).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                GlassIcon(if (main) Icons.Rounded.Download else Icons.Rounded.PlayArrow, Color.White, 16.dp)
+                Spacer(Modifier.width(6.dp))
+                GlassText(if (main) "Download" else "Open", 12.5.sp, FontWeight.Bold, Color.White)
             }
         }
     }
